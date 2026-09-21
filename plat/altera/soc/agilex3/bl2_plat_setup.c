@@ -42,6 +42,7 @@
 #include "socfpga_ros.h"
 #include "socfpga_vab.h"
 #include "wdt/watchdog.h"
+#include "../common/cli/cli.h"
 
 
 /* Declare mmc_info */
@@ -165,6 +166,10 @@ void bl2_early_platform_setup2(u_register_t x0 __unused,
 		socfpga_bridges_enable(SOC2FPGA_MASK | LWHPS2FPGA_MASK |
 				       FPGA2SOC_MASK | F2SDRAM0_MASK);
 	}
+#if ENABLE_ATF_CLI && ATF_CLI_AT_BL2
+	/* Stop in BL2 debug CLI (exit to continue boot) */
+	socfpga_cli_run("BL2");
+#endif
 }
 
 void bl2_plat_arch_setup(void)

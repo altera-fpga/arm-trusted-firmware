@@ -29,6 +29,7 @@
 #include "s10_mmc.h"
 #include "s10_pinmux.h"
 #include "wdt/watchdog.h"
+#include "../../../altera/soc/common/cli/cli.h"
 
 static struct mmc_device_info mmc_info;
 
@@ -85,6 +86,10 @@ void bl2_early_platform_setup2(u_register_t x0, u_register_t x1,
 					FPGA2SOC_MASK | F2SDRAM0_MASK | F2SDRAM1_MASK |
 					F2SDRAM2_MASK);
 	}
+#if ENABLE_ATF_CLI && ATF_CLI_AT_BL2
+	/* Stop in BL2 debug CLI (exit to continue boot) */
+	socfpga_cli_run("BL2");
+#endif
 }
 
 

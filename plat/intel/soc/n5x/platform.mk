@@ -91,3 +91,7 @@ USE_COHERENT_MEM		:= 1
 DEFINES += -DVERSION_MAJOR=${VERSION_MAJOR}
 DEFINES += -DVERSION_MINOR=${VERSION_MINOR}
 DEFINES += -DVERSION_PATCH=${VERSION_PATCH}
+
+SOCFPGA_CLI_SRC		:=	plat/altera/soc/common/cli/cli.c
+SOCFPGA_CLI_NO_BL2		:=	1
+include plat/altera/soc/common/cli/cli.mk

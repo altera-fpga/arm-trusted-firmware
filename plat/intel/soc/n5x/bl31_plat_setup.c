@@ -17,6 +17,7 @@
 #include "ccu/ncore_ccu.h"
 #include "socfpga_mailbox.h"
 #include "socfpga_private.h"
+#include "../../../altera/soc/common/cli/cli.h"
 
 static entry_point_info_t bl32_image_ep_info;
 static entry_point_info_t bl33_image_ep_info;
@@ -125,6 +126,10 @@ void bl31_platform_setup(void)
 	mailbox_init();
 
 	mailbox_hps_stage_notify(HPS_EXECUTION_STATE_SSBL);
+#if ENABLE_ATF_CLI && ATF_CLI_AT_BL31
+	/* Stop in BL31 debug CLI (exit to continue boot) */
+	socfpga_cli_run("BL31");
+#endif
 }
 
 const mmap_region_t plat_dm_mmap[] = {

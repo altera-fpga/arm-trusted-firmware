@@ -29,6 +29,7 @@
 #include "mailbox/socfpga_mailbox_core.h"
 #include "socfpga_private.h"
 #include "socfpga_reset_manager.h"
+#include "../common/cli/cli.h"
 
 /* Get non-secure SPSR for BL33. Zephyr and Linux */
 uint32_t arm_get_spsr_for_bl33_entry(void);
@@ -203,6 +204,10 @@ void bl31_platform_setup(void)
 	}
 
 	mailbox_hps_stage_notify(HPS_EXECUTION_STATE_SSBL);
+#if ENABLE_ATF_CLI && ATF_CLI_AT_BL31
+	/* Stop in BL31 debug CLI (exit to continue boot) */
+	socfpga_cli_run("BL31");
+#endif
 }
 
 const mmap_region_t plat_agilex_mmap[] = {

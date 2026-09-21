@@ -25,6 +25,7 @@
 #include "s10_memory_controller.h"
 #include "s10_pinmux.h"
 #include "s10_clock_manager.h"
+#include "../../../altera/soc/common/cli/cli.h"
 
 
 static entry_point_info_t bl32_image_ep_info;
@@ -132,6 +133,10 @@ void bl31_platform_setup(void)
 	mailbox_init();
 
 	mailbox_hps_stage_notify(HPS_EXECUTION_STATE_SSBL);
+#if ENABLE_ATF_CLI && ATF_CLI_AT_BL31
+	/* Stop in BL31 debug CLI (exit to continue boot) */
+	socfpga_cli_run("BL31");
+#endif
 }
 
 const mmap_region_t plat_stratix10_mmap[] = {

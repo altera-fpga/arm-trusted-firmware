@@ -33,6 +33,7 @@
 #include "socfpga_system_manager.h"
 #include "socfpga_vab.h"
 #include "wdt/watchdog.h"
+#include "../../../altera/soc/common/cli/cli.h"
 
 static struct mmc_device_info mmc_info;
 
@@ -89,6 +90,10 @@ void bl2_early_platform_setup2(u_register_t x0, u_register_t x1,
 		socfpga_bridges_enable(SOC2FPGA_MASK | LWHPS2FPGA_MASK |
 					FPGA2SOC_MASK);
 	}
+#if ENABLE_ATF_CLI && ATF_CLI_AT_BL2
+	/* Stop in BL2 debug CLI (exit to continue boot) */
+	socfpga_cli_run("BL2");
+#endif
 }
 
 

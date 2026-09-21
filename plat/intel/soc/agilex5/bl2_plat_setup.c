@@ -42,6 +42,7 @@
 #include "socfpga_ros.h"
 #include "socfpga_vab.h"
 #include "wdt/watchdog.h"
+#include "../../../altera/soc/common/cli/cli.h"
 
 
 /* Declare mmc_info */
@@ -165,6 +166,10 @@ void bl2_early_platform_setup2(u_register_t x0 __unused,
 	reg_val |= SYSMGR_USB3_MISC0_PORT_OVR_CURR_PIPE_PWR; /* set pipe power present bit */
 	mmio_write_32(SOCFPGA_SYSMGR(USB3_MISC_CTRL_REG0), reg_val);
 	VERBOSE("USB3_MISC_CTRL_REG0 = 0x%X\n", mmio_read_32(SOCFPGA_SYSMGR(USB3_MISC_CTRL_REG0)));
+#if ENABLE_ATF_CLI && ATF_CLI_AT_BL2
+	/* Stop in BL2 debug CLI (exit to continue boot) */
+	socfpga_cli_run("BL2");
+#endif
 }
 
 void bl2_plat_arch_setup(void)

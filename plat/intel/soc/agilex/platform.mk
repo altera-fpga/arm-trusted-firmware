@@ -132,3 +132,6 @@ HANDLE_EA_EL3_FIRST_NS		:= 1
 DEFINES += -DVERSION_MAJOR=${VERSION_MAJOR}
 DEFINES += -DVERSION_MINOR=${VERSION_MINOR}
 DEFINES += -DVERSION_PATCH=${VERSION_PATCH}
+
+SOCFPGA_CLI_SRC		:=	plat/altera/soc/common/cli/cli.c
+include plat/altera/soc/common/cli/cli.mk
