@@ -15,6 +15,7 @@
 #include <common/debug.h>
 #include <drivers/cadence/cdns_nand.h>
 #include <drivers/cadence/cdns_nand_bbt.h>
+#include <lib/mmio.h>
 #include <lib/utils.h>
 #include <platform_def.h>
 
@@ -552,13 +553,14 @@ int cdns_nand_bbt_markbad(unsigned int block)
 		return 0; /* already bad */
 	}
 
-	NOTICE("CNF: markbad blk=%u — OOB + flash BBT update\n", block);
+	NOTICE("CNF: markbad blk=%u - OOB + flash BBT update\n", block);
 
 	bbt_updating = true;
 
-	/* Erase then program OOB BBM (large-page pos 0) via TT_BBM-sized write:
-	 * simplest path: full-page 0xFF with first two OOB bytes 0x00 using
-	 * default TRANS (page+spare). Put markers at page_size offset.
+	/*
+	 * Erase then program OOB BBM (large-page pos 0): full-page 0xFF with
+	 * first two spare bytes 0x00. Skip-bytes must be off so HW does not
+	 * overlay 0xFFFF on the marker column.
 	 */
 	ret = cdns_nand_erase_blocks(block, 1U);
 	if (ret != 0) {
@@ -566,6 +568,9 @@ int cdns_nand_bbt_markbad(unsigned int block)
 	}
 
 	cdns_nand_restore_xfer();
+	mmio_write_32(CNF_MINICTRL(SKIP_BYTES_CFG), 0U);
+	mmio_write_32(CNF_MINICTRL(SKIP_BYTES_OFFSET), 0U);
+
 	memset(buf, 0xFF, (size_t)gi->page_size + (size_t)gi->spare_size);
 	bbm_col = gi->page_size;
 	buf[bbm_col] = 0x00U;
@@ -573,8 +578,11 @@ int cdns_nand_bbt_markbad(unsigned int block)
 	flush_dcache_range((uintptr_t)buf,
 			   (size_t)gi->page_size + (size_t)gi->spare_size);
 	ret = cdns_nand_pio_write_page(block, 0U, (uintptr_t)buf);
+	cdns_nand_restore_xfer();
 	if (ret != 0) {
 		ERROR("CNF: markbad OOB write failed %d\n", ret);
+		bbt_updating = false;
+		return ret;
 	}
 
 	bbt_set_entry(block, CDNS_BBT_WORN);
@@ -597,6 +605,6 @@ int cdns_nand_bbt_on_io_fail(unsigned int block)
 		return 0;
 	}
 
-	NOTICE("CNF: I/O fail blk=%u — grown-bad markbad\n", block);
+	NOTICE("CNF: I/O fail blk=%u - grown-bad markbad\n", block);
 	return cdns_nand_bbt_markbad(block);
 }

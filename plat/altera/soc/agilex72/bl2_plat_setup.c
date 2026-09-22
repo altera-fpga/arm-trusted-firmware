@@ -225,11 +225,13 @@ void bl2_plat_arch_setup(void)
 		cdns_mmc_init(&params, &mmc_info);
 		socfpga_io_setup(boot_source, PLAT_SDMMC_DATA_BASE);
 		break;
-	// case BOOT_SOURCE_NAND:
-		// NOTICE("SOCFPGA: NAND boot\n");
-		// nand_init();
-		// socfpga_io_setup(boot_source, PLAT_NAND_DATA_BASE);
-		// break;
+
+	case BOOT_SOURCE_NAND:
+		NOTICE("SOCFPGA: NAND boot\n");
+		nand_init();
+		socfpga_io_setup(boot_source, PLAT_NAND_DATA_BASE);
+		break;
+
 	/*
 	 * In Agilex72, both QSPI (x4) and OSPI (x8) flash are accessed through the
 	 * same Cadence xSPI hardware controller

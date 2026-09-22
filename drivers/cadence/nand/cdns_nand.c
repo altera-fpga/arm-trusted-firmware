@@ -97,7 +97,7 @@ static int cdns_nand_last_opr_status(uint8_t thread_id)
 	} while ((reg & CNF_CMPLT) == 0U);
 
 	/* last operation is completed, make sure no other error bits are set */
-	if ((reg & err_mask) == 1U) {
+	if ((reg & err_mask) != 0U) {
 		ERROR("%s, CMD_STATUS:0x%x\n", __func__, reg);
 		return -EIO;
 	}
