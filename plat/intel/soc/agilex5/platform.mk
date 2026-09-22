@@ -33,6 +33,7 @@ PLAT_BL_COMMON_SOURCES	:=	\
 			drivers/cadence/combo_phy/cdns_combo_phy.c	\
 			drivers/cadence/emmc/cdns_sdmmc.c	\
 			drivers/cadence/nand/cdns_nand.c	\
+			drivers/cadence/nand/cdns_nand_bbt.c	\
 			drivers/delay_timer/delay_timer.c		\
 			drivers/delay_timer/generic_delay_timer.c	\
 			drivers/ti/uart/aarch64/16550_console.S		\
@@ -42,7 +43,7 @@ PLAT_BL_COMMON_SOURCES	:=	\
 			plat/intel/soc/common/drivers/combophy/combophy.c			\
 			plat/intel/soc/common/drivers/sdmmc/sdmmc.c			\
 			plat/intel/soc/common/drivers/ddr/ddr.c			\
-			plat/intel/soc/common/drivers/nand/nand.c			\
+			plat/altera/soc/common/drivers/nand/nand.c			\
 			plat/intel/soc/common/lib/sha/sha.c				\
 			plat/intel/soc/common/lib/utils/alignment_utils.c \
 			plat/intel/soc/common/socfpga_delay_timer.c	\
@@ -61,6 +62,7 @@ BL2_SOURCES		+=	\
 		drivers/io/io_block.c					\
 		drivers/io/io_fip.c					\
 		drivers/io/io_mtd.c					\
+		drivers/mtd/nand/core.c					\
 		drivers/partition/partition.c				\
 		drivers/partition/gpt.c					\
 		drivers/synopsys/emmc/dw_mmc.c				\
@@ -76,7 +78,7 @@ BL2_SOURCES		+=	\
 		plat/intel/soc/common/bl2_plat_mem_params_desc.c	\
 		plat/intel/soc/common/socfpga_image_load.c		\
 		plat/intel/soc/common/socfpga_ros.c			\
-		plat/intel/soc/common/socfpga_storage.c			\
+		plat/altera/soc/common/socfpga_storage.c			\
 		plat/intel/soc/common/socfpga_vab.c			\
 		plat/intel/soc/common/soc/socfpga_emac.c		\
 		plat/intel/soc/common/soc/socfpga_firewall.c		\

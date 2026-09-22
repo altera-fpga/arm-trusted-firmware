@@ -39,6 +39,7 @@ PLAT_BL_COMMON_SOURCES	:=	\
 			drivers/cadence/combo_phy/cdns_combo_phy.c	\
 			drivers/cadence/emmc/cdns_sdmmc.c	\
 			drivers/cadence/nand/cdns_nand.c	\
+			drivers/cadence/nand/cdns_nand_bbt.c	\
 			drivers/delay_timer/delay_timer.c		\
 			drivers/delay_timer/generic_delay_timer.c	\
 			drivers/ti/uart/aarch64/16550_console.S		\
@@ -74,6 +75,7 @@ BL2_SOURCES		+=	\
 		drivers/io/io_block.c					\
 		drivers/io/io_fip.c					\
 		drivers/io/io_mtd.c					\
+		drivers/mtd/nand/core.c					\
 		drivers/partition/partition.c				\
 		drivers/partition/gpt.c					\
 		drivers/synopsys/emmc/dw_mmc.c				\

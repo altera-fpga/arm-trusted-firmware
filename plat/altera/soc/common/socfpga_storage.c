@@ -19,6 +19,7 @@
 #include <drivers/io/io_mtd.h>
 #include <drivers/io/io_storage.h>
 #include <drivers/mmc.h>
+#include <drivers/nand.h>
 #include <drivers/partition/partition.h>
 #include <lib/mmio.h>
 #include <string.h>
@@ -195,11 +196,18 @@ void socfpga_io_setup(int boot_source, unsigned long offset)
 		break;
 #endif
 
-#if PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX3 || PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX72
+#if (PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX5) || \
+	(PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX3) || \
+	(PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX72)
 	case BOOT_SOURCE_NAND:
+		/*
+		 * Use the generic NAND bad-block helpers. The Cadence driver
+		 * provides the bad-block and page-read callbacks.
+		 */
 		register_io_dev = &register_io_dev_mtd;
 		nand_dev_spec.ops.init = cdns_nand_init_mtd;
-		nand_dev_spec.ops.read = cdns_nand_read;
+		nand_dev_spec.ops.read = cdns_nand_read_bbm;
+		nand_dev_spec.ops.seek = cdns_nand_seek_bb;
 		nand_dev_spec.ops.write = NULL;
 		break;
 #endif

@@ -353,4 +353,27 @@ int cdns_nand_read(unsigned int offset, uintptr_t buffer, size_t length, size_t 
  */
 int cdns_nand_host_init(void);
 
+/*
+ * Low-level helpers used by flash BBT (cdns_nand_bbt.c).
+ */
+int cdns_nand_pio_read_page(uint32_t block, uint32_t page, uintptr_t buffer);
+int cdns_nand_pio_write_page(uint32_t block, uint32_t page, uintptr_t buffer);
+int cdns_nand_erase_blocks(uint32_t block, uint32_t nblocks);
+int cdns_nand_factory_block_is_bad(unsigned int block, int verbose);
+const cnf_dev_info_t *cdns_nand_get_dev_info(void);
+uint8_t *cdns_nand_get_scratch(void);
+void cdns_nand_restore_xfer(void);
+
+/*
+ * @brief io_mtd seek wrapper around TF-A nand_seek_bb() with NOTICE logs
+ * for PoC debug (compare skipped blocks vs U-Boot "nand bad").
+ */
+int cdns_nand_seek_bb(uintptr_t base, unsigned int offset, size_t *extra_offset);
+
+/*
+ * @brief Cadence io_mtd read: skip factory/BBT bad blocks, markbad+skip on ECC.
+ */
+int cdns_nand_read_bbm(unsigned int offset, uintptr_t buffer, size_t length,
+		       size_t *out_length);
+
 #endif

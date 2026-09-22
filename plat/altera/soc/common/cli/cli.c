@@ -22,6 +22,11 @@
 #include <lib/utils_def.h>
 #include <platform_def.h>
 
+#if SOCFPGA_BOOT_SOURCE_NAND
+#include <drivers/cadence/cdns_nand.h>
+#include <drivers/cadence/cdns_nand_bbt.h>
+#endif
+
 #include <socfpga_mailbox.h>
 #include <socfpga_reset_manager.h>
 #include "cli.h"
@@ -182,6 +187,10 @@ static void cli_print_help(void)
 	cli_puts("  memwrite <addr> <v>  - write 32-bit register/value\n");
 	cli_puts("  reset cold|warm      - platform reset\n");
 	cli_puts("  bridge [enable|disable] - bridge reset status/control\n");
+#if SOCFPGA_BOOT_SOURCE_NAND
+	cli_puts("  nand bad             - show bad NAND blocks\n");
+	cli_puts("  nand markbad <off>   - mark NAND block bad (UNSAFE)\n");
+#endif
 	cli_puts("  exit                 - exit CLI and continue boot\n");
 }
 
@@ -301,6 +310,126 @@ static void cli_cmd_memwrite(const char *args)
 	cli_puts("]\n");
 }
 
+#if SOCFPGA_BOOT_SOURCE_NAND
+static bool cli_nand_bbt_init(void)
+{
+	const cnf_dev_info_t *info;
+
+	if (cdns_nand_bbt_ready()) {
+		return true;
+	}
+
+	if (cdns_nand_host_init() != 0) {
+		cli_puts("Failed to initialize NAND controller.\n");
+		return false;
+	}
+
+	info = cdns_nand_get_dev_info();
+	if ((info == NULL) || (cdns_nand_bbt_init(info) != 0) ||
+	    !cdns_nand_bbt_ready()) {
+		cli_puts("Failed to initialize NAND BBT.\n");
+		return false;
+	}
+
+	return true;
+}
+
+static void cli_cmd_nand_bad(void)
+{
+	const cnf_dev_info_t *info;
+	uint32_t bad_count = 0U;
+	uint32_t block;
+	uint32_t nblocks;
+
+	if (!cli_nand_bbt_init()) {
+		return;
+	}
+
+	info = cdns_nand_get_dev_info();
+	if ((info == NULL) || (info->block_size == 0U)) {
+		cli_puts("NAND geometry is unavailable.\n");
+		return;
+	}
+
+	nblocks = (uint32_t)(info->total_size / info->block_size);
+	cli_puts("Bad blocks:\n");
+	for (block = 0U; block < nblocks; block++) {
+		int ret = cdns_nand_bbt_is_bad(block, true);
+
+		if (ret < 0) {
+			cli_puts("  BBT query failed\n");
+			return;
+		}
+		if (ret == 1) {
+			cli_puts("  0x");
+			print_hex64((uint64_t)block * info->block_size);
+			cli_puts("\n");
+			bad_count++;
+		}
+	}
+
+	cli_puts("Total bad blocks: ");
+	print_u32_dec(bad_count);
+	cli_puts("\n");
+}
+
+static void cli_cmd_nand_markbad(const char *args)
+{
+	const cnf_dev_info_t *info;
+	uint64_t offset;
+	uint32_t block;
+	int bad;
+	int skip;
+	int ret;
+
+	if (!cli_nand_bbt_init()) {
+		return;
+	}
+
+	info = cdns_nand_get_dev_info();
+	if ((info == NULL) || (info->block_size == 0U)) {
+		cli_puts("NAND geometry is unavailable.\n");
+		return;
+	}
+
+	if ((*args == '\0') || (parse_hex(args, &offset) != 0)) {
+		cli_puts("Usage: nand markbad <offset>\n");
+		return;
+	}
+	if ((offset >= info->total_size) ||
+	    ((offset % info->block_size) != 0U)) {
+		cli_puts("Offset must be an erase-block-aligned NAND address.\n");
+		return;
+	}
+
+	block = (uint32_t)(offset / info->block_size);
+	bad = cdns_nand_bbt_is_bad(block, true);
+	skip = cdns_nand_bbt_is_bad(block, false);
+	if ((bad < 0) || (skip < 0)) {
+		cli_puts("BBT query failed.\n");
+		return;
+	}
+	if ((skip == 1) && (bad == 0)) {
+		cli_puts("Refusing to mark a flash-BBT reserved block.\n");
+		return;
+	}
+	if (bad == 1) {
+		cli_puts("Block is already bad.\n");
+		return;
+	}
+
+	ret = cdns_nand_bbt_markbad(block);
+	if (ret != 0) {
+		cli_puts("Failed to mark NAND block bad.\n");
+		return;
+	}
+
+	cli_puts("Marked bad block at 0x");
+	print_hex64(offset);
+	cli_puts("\n");
+}
+#endif
+
 static void cli_handle_line(char *line)
 {
 	const char *args;
@@ -385,6 +514,25 @@ static void cli_handle_line(char *line)
 		cli_cmd_memwrite(args);
 		return;
 	}
+
+#if SOCFPGA_BOOT_SOURCE_NAND
+	if (strcmp(line, "nand bad") == 0) {
+		cli_cmd_nand_bad();
+		return;
+	}
+	if ((strncmp(line, "nand markbad", 12) == 0) &&
+	    ((line[12] == '\0') || (line[12] == ' ') ||
+	     (line[12] == '\t'))) {
+		cli_cmd_nand_markbad(skip_spaces(line + 12));
+		return;
+	}
+	if ((strncmp(line, "nand", 4) == 0) &&
+	    ((line[4] == '\0') || (line[4] == ' ') ||
+	     (line[4] == '\t'))) {
+		cli_puts("Usage: nand bad | nand markbad <offset>\n");
+		return;
+	}
+#endif
 
 	/* Short aliases (legacy ATF CLI / U-Boot style) */
 	if (strncmp(line, "md ", 3) == 0) {
