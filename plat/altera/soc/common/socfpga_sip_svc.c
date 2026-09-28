@@ -402,6 +402,12 @@ static int is_out_of_sec_range(uint64_t reg_addr)
 	}
 #endif
 
+	/* SDM TBU stream control writable via INTEL_SIP_SMC_REG_WRITE */
+	if ((reg_addr == SOCFPGA_SYSMGR(SDM_BE_AWADDR_REMAP)) ||
+	    (reg_addr == SOCFPGA_SYSMGR(SDM_BE_ARADDR_REMAP))) {
+		return 0;
+	}
+
 #if PLATFORM_MODEL != PLAT_SOCFPGA_AGILEX3 && PLATFORM_MODEL != PLAT_SOCFPGA_AGILEX72
 	switch (reg_addr) {
 	case(0xF8011100):	/* ECCCTRL1 */

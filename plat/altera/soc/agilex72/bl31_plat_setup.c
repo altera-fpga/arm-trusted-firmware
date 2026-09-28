@@ -111,6 +111,7 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
 
 #else /* RESET_TO_BL31 */
 	bl_params_t *params_from_bl2 = (bl_params_t *)from_bl2;
+	bool bl32_loaded = false;
 
 	assert(params_from_bl2 != NULL);
 
@@ -125,10 +126,13 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
 		bl_params_node_t *bl_params = params_from_bl2->head;
 
 		while (bl_params) {
-			if (bl_params->image_id == BL33_IMAGE_ID) {
+			if (bl_params->image_id == BL32_IMAGE_ID) {
+				bl32_image_ep_info = *bl_params->ep_info;
+				bl32_loaded = true;
+			} else if (bl_params->image_id == BL33_IMAGE_ID) {
 				bl33_image_ep_info = *bl_params->ep_info;
 			}
-				bl_params = bl_params->next_params_info;
+			bl_params = bl_params->next_params_info;
 		}
 	} else {
 		struct socfpga_bl31_params *arg_from_bl2 =
@@ -155,6 +159,15 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
 	bl33_image_ep_info.spsr = arm_get_spsr_for_bl33_entry();
 
 	SET_SECURITY_STATE(bl33_image_ep_info.h.attr, NON_SECURE);
+
+	/* Log the boot images loaded */
+#if RESET_TO_BL31 == 0
+	if (bl32_loaded) {
+		NOTICE("SOCFPGA: BL32 entry pc=0x%lx\n",
+		       bl32_image_ep_info.pc);
+	}
+#endif
+	NOTICE("SOCFPGA: BL33 entry pc=0x%lx\n", bl33_image_ep_info.pc);
 
 }
 
