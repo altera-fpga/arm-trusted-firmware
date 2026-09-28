@@ -384,6 +384,12 @@ static int is_out_of_sec_range(uint64_t reg_addr)
 			break;
 		}
 	}
+
+	/* SDM TBU stream control writable via INTEL_SIP_SMC_REG_WRITE */
+	if ((reg_addr == SOCFPGA_SYSMGR(SDM_BE_AWADDR_REMAP)) ||
+	    (reg_addr == SOCFPGA_SYSMGR(SDM_BE_ARADDR_REMAP))) {
+		return 0;
+	}
 #endif
 
 #if PLATFORM_MODEL != PLAT_SOCFPGA_AGILEX5
