@@ -1834,8 +1834,21 @@ static uintptr_t sip_smc_handler_v3(uint32_t smc_fid,
 
 	case ALTERA_SIP_SMC_ASYNC_FCS_SEND_CERTIFICATE:
 	{
-		status = intel_fcs_send_cert(smc_fid, x1, x2, x3, &mbox_error);
-		SMC_RET1(handle, status);
+		uint32_t resp_status = 0U;
+
+		status = intel_fcs_send_cert(smc_fid, x1, x2, x3, NULL,
+					     &mbox_error, &resp_status);
+		SMC_RET3(handle, status, mbox_error, resp_status);
+	}
+
+	case ALTERA_SIP_SMC_ASYNC_FCS_USER_AES_ROOT_KEY_PROVISION_EX:
+	{
+		uint32_t resp_status = 0U;
+
+		status = intel_fcs_user_aes_root_key_provision_ex(x1, x2, x3,
+								  &resp_status,
+								  &mbox_error);
+		SMC_RET3(handle, status, mbox_error, resp_status);
 	}
 
 	case ALTERA_SIP_SMC_ASYNC_FCS_OPEN_CS_SESSION:
@@ -2410,8 +2423,13 @@ uintptr_t sip_smc_handler_v1(uint32_t smc_fid,
 		SMC_RET1(handle, status);
 
 	case INTEL_SIP_SMC_FCS_SEND_CERTIFICATE:
-		status = intel_fcs_send_cert(smc_fid, 0, x1, x2, &send_id);
-		SMC_RET1(handle, status);
+	{
+		uint32_t resp_status = 0U;
+
+		status = intel_fcs_send_cert(smc_fid, 0, x1, x2, &send_id,
+					     &mbox_error, &resp_status);
+		SMC_RET3(handle, status, mbox_error, resp_status);
+	}
 
 	case INTEL_SIP_SMC_FCS_GET_PROVISION_DATA:
 		status = intel_fcs_get_provision_data(&send_id);

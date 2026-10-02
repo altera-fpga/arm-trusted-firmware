@@ -200,7 +200,11 @@ int intel_fcs_random_number_gen_ext(uint32_t session_id, uint32_t context_id,
 				uint32_t size, uint32_t *send_id);
 uint32_t intel_fcs_send_cert(uint32_t smc_fid, uint32_t trans_id,
 				uint64_t addr, uint64_t size,
-				uint32_t *send_id);
+				uint32_t *send_id, uint32_t *mbox_error,
+				uint32_t *resp_status);
+uint32_t intel_fcs_user_aes_root_key_provision_ex(uint32_t trans_id,
+						  uint64_t addr, uint64_t size,
+						  uint32_t *resp_status, uint32_t *mbox_error);
 uint32_t intel_fcs_get_provision_data(uint32_t *send_id);
 uint32_t intel_fcs_cntr_set_preauth(uint32_t smc_fid, uint32_t trans_id,
 				uint8_t counter_type,
