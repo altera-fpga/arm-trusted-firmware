@@ -418,9 +418,19 @@ int intel_fcs_random_number_gen_ext(uint32_t session_id, uint32_t context_id,
 	return INTEL_SIP_SMC_STATUS_OK;
 }
 
+/*
+ * Send a certificate to the SDM. A certificate signed with a PQC key chain
+ * exceeds the 4KB a single mailbox command can carry, so such a payload is
+ * escalated to the CHUNK_SEND transport (SDM 1.5 PQC Spec section 5.5.2.2)
+ * carrying a CERTIFICATE_EX command.
+ *
+ * The chunked transport is synchronous: it returns the certificate process
+ * status in resp_status rather than completing through the async callback.
+ */
 uint32_t intel_fcs_send_cert(uint32_t smc_fid, uint32_t trans_id,
 			     uint64_t addr, uint64_t size,
-					uint32_t *send_id)
+					uint32_t *send_id, uint32_t *mbox_error,
+					uint32_t *resp_status)
 {
 	int status;
 
@@ -430,6 +440,42 @@ uint32_t intel_fcs_send_cert(uint32_t smc_fid, uint32_t trans_id,
 
 	if (!is_size_4_bytes_aligned(size)) {
 		return INTEL_SIP_SMC_STATUS_REJECTED;
+	}
+
+	if (size > MBOX_CMD_LARGE_THRESHOLD_BYTE) {
+		uint32_t resp[2] = {0U};
+		unsigned int resp_len = ARRAY_SIZE(resp);
+		uint8_t job_id = MBOX_JOB_ID;
+
+		if ((mbox_error == NULL) || (resp_status == NULL)) {
+			return INTEL_SIP_SMC_STATUS_REJECTED;
+		}
+
+		/* SDM reassembles the chunks into a fixed size buffer */
+		if (size > MBOX_PQC_LARGE_CERT_MAX_BYTE) {
+			return INTEL_SIP_SMC_STATUS_REJECTED;
+		}
+
+		if (smc_fid == ALTERA_SIP_SMC_ASYNC_FCS_SEND_CERTIFICATE) {
+			job_id = GET_JOB_ID(trans_id);
+		}
+
+		flush_dcache_range(addr, size);
+
+		status = mailbox_send_cmd_chunked(job_id,
+						  MBOX_CMD_CERTIFICATE_EX,
+						  (uint32_t *)addr,
+						  size / MBOX_WORD_BYTE,
+						  resp, &resp_len);
+		/* SDM reports the process status even on a command error */
+		*resp_status = (resp_len > 0U) ? resp[0] : 0U;
+
+		if (status < 0) {
+			*mbox_error = -status;
+			return INTEL_SIP_SMC_STATUS_ERROR;
+		}
+
+		return INTEL_SIP_SMC_STATUS_OK;
 	}
 
 	status = (smc_fid == ALTERA_SIP_SMC_ASYNC_FCS_SEND_CERTIFICATE) ?
@@ -449,6 +495,57 @@ uint32_t intel_fcs_send_cert(uint32_t smc_fid, uint32_t trans_id,
 	flush_dcache_range(addr, size);
 
 	if (status < 0) {
+		return INTEL_SIP_SMC_STATUS_ERROR;
+	}
+
+	return INTEL_SIP_SMC_STATUS_OK;
+}
+
+/*
+ * Provision a large (PQC-signed) User AES Root Key certificate to the SDM using
+ * the CHUNK_SEND / USER_AES_ROOT_KEY_PROVISION_EX transport. The certificate
+ * plus key value live in DDR at addr/size and may exceed the 4KB legacy limit.
+ * On completion the encapsulated command's process status (carried in the final
+ * CHUNK_SEND_ACK) is returned in resp_status.
+ */
+uint32_t intel_fcs_user_aes_root_key_provision_ex(uint32_t trans_id,
+						  uint64_t addr, uint64_t size,
+						  uint32_t *resp_status,
+						  uint32_t *mbox_error)
+{
+	int status;
+	uint32_t resp[2] = {0U};
+	unsigned int resp_len = ARRAY_SIZE(resp);
+
+	if ((mbox_error == NULL) || (resp_status == NULL)) {
+		return INTEL_SIP_SMC_STATUS_REJECTED;
+	}
+
+	if (!is_address_in_ddr_range(addr, size)) {
+		return INTEL_SIP_SMC_STATUS_REJECTED;
+	}
+
+	if (!is_size_4_bytes_aligned(size)) {
+		return INTEL_SIP_SMC_STATUS_REJECTED;
+	}
+
+	/* SDM reassembles the chunks into a fixed size buffer */
+	if (size > MBOX_PQC_LARGE_CERT_MAX_BYTE) {
+		return INTEL_SIP_SMC_STATUS_REJECTED;
+	}
+
+	flush_dcache_range(addr, size);
+
+	status = mailbox_send_cmd_chunked(GET_JOB_ID(trans_id),
+					  MBOX_CMD_USER_AES_ROOT_KEY_PROVISION_EX,
+					  (uint32_t *)addr,
+					  size / MBOX_WORD_BYTE, resp, &resp_len);
+
+	/* SDM reports the process status even on a command error */
+	*resp_status = (resp_len > 0U) ? resp[0] : 0U;
+
+	if (status < 0) {
+		*mbox_error = -status;
 		return INTEL_SIP_SMC_STATUS_ERROR;
 	}
 

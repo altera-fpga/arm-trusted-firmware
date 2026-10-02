@@ -108,6 +108,20 @@
 #define MBOX_FCS_GET_CS_KEY_INFO			0xA8
 #define MBOX_FCS_CREATE_CS_KEY				0xA9
 
+/* SM PQC large mailbox command / certificate transport (SDM 1.5 PQC) */
+#define MBOX_CMD_CHUNK_SEND				0x90
+/*
+ * The "_EX" commands mirror their non-EX counterparts but carry an Extended
+ * Length header (LENGTH field all-1s, size in the offset-0x4 word) and are
+ * transported to the SDM inside a CHUNK_SEND (0x90) session.
+ */
+#define MBOX_CMD_USER_AES_ROOT_KEY_PROVISION		0x0D
+#define MBOX_CMD_CERTIFICATE_EX				0x91
+#define MBOX_CMD_USER_AES_ROOT_KEY_PROVISION_EX		0x92
+
+/* Max payload (bytes of arguments after the command header) per mailbox command */
+#define MBOX_CMD_LARGE_THRESHOLD_BYTE			4096U
+
 /* PSG SIGMA Commands */
 #define MBOX_PSG_SIGMA_TEARDOWN				0xD5
 
@@ -219,6 +233,40 @@
 #define MBOX_DATA_MAX_LEN				0x3ff
 #define MBOX_PAYLOAD_FLAG_BUSY				BIT(0)
 
+/*
+ * SM PQC large mailbox command / certificate transport (SDM 1.5 PQC Spec
+ * sections 5.5.2 and 5.5.3).
+ *
+ * A LENGTH field of all-1s in the command header selects the Extended Length
+ * header: the word at offset 0x4 then carries a 16-bit EXTENDED LENGTH (number
+ * of argument words following the EXTENDED LENGTH word). As a 16-bit field it
+ * caps the payload at 65535 words (~256KB). Such large commands are transported
+ * to the SDM in chunks using CHUNK_SEND, each acknowledged with CHUNK_SEND_ACK.
+ */
+#define MBOX_CMD_LEN_EXT_FLAG				0x7FFU
+#define MBOX_CMD_EXT_LEN_MAX_WORD			0xFFFFU
+
+/* CHUNK_SEND chunk header (2 words right after the command header) */
+#define MBOX_CHUNK_SEQ_MASK				0xFFFFU
+#define MBOX_CHUNK_SIZE_SHIFT				16
+#define MBOX_CHUNK_HDR0(size_byte, seq)			((((size_byte) & 0xFFFFU) << \
+							 MBOX_CHUNK_SIZE_SHIFT) | \
+							 ((seq) & MBOX_CHUNK_SEQ_MASK))
+/* word1 = LargeMessageSize in bytes on the first chunk, 0 afterwards */
+
+/* Per-chunk payload budget (bytes/words) and reassembly limits */
+#define MBOX_CHUNK_MAX_PAYLOAD_BYTE			4072U
+#define MBOX_CHUNK_MAX_PAYLOAD_WORD			(MBOX_CHUNK_MAX_PAYLOAD_BYTE / \
+							 MBOX_WORD_BYTE)
+#define MBOX_PQC_LARGE_CERT_MAX_BYTE			(36U * 1024U)
+
+/*
+ * CHUNK_SEND_ACK / CHUNK_SEND_NAK status (SDM 1.5 PQC Spec section 5.5.3.1).
+ * Some NAK codes are still marked TBD in the spec and must be confirmed.
+ */
+#define MBOX_CHUNK_NAK_NO_VALID_RESP			0x2FF
+#define MBOX_CHUNK_NAK_INVALID_SESSION			0x0B
+
 /* RSU Macros */
 #define RSU_VERSION_ACMF				BIT(8)
 #define RSU_VERSION_ACMF_MASK				0xff00
@@ -266,6 +314,9 @@ int mailbox_send_cmd_async(uint32_t *job_id, uint32_t cmd, uint32_t *args,
 			unsigned int len, unsigned int indirect);
 int mailbox_send_cmd_async_ext(uint32_t header_cmd, uint32_t *args,
 			unsigned int len);
+int mailbox_send_cmd_chunked(uint8_t job_id, uint32_t enc_cmd,
+			     uint32_t *payload, uint32_t payload_len,
+			     uint32_t *response, unsigned int *resp_len);
 int mailbox_read_response(uint32_t *job_id, uint32_t *response,
 			unsigned int *resp_len);
 int mailbox_read_response_async(uint32_t *job_id, uint32_t *header,
