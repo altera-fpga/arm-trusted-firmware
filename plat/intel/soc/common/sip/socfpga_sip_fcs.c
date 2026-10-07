@@ -619,7 +619,7 @@ uint32_t intel_fcs_cntr_set_preauth(uint32_t smc_fid, uint32_t trans_id,
 
 	if (status < 0) {
 		*mbox_error = -status;
-		return INTEL_SIP_SMC_STATUS_ERROR;
+		return status;
 	}
 
 	return INTEL_SIP_SMC_STATUS_OK;
@@ -654,7 +654,7 @@ uint32_t intel_fcs_encryption(uint32_t src_addr, uint32_t src_size,
 	inv_dcache_range(dst_addr, dst_size);
 
 	if (status < 0) {
-		return INTEL_SIP_SMC_STATUS_REJECTED;
+		return INTEL_SIP_SMC_STATUS_ERROR;
 	}
 
 	return INTEL_SIP_SMC_STATUS_OK;
@@ -694,7 +694,7 @@ uint32_t intel_fcs_decryption(uint32_t src_addr, uint32_t src_size,
 	inv_dcache_range(dst_addr, dst_size);
 
 	if (status < 0) {
-		return INTEL_SIP_SMC_STATUS_REJECTED;
+		return INTEL_SIP_SMC_STATUS_ERROR;
 	}
 
 	return INTEL_SIP_SMC_STATUS_OK;
