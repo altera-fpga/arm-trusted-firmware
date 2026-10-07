@@ -651,7 +651,7 @@ uint32_t intel_fcs_encryption(uint32_t src_addr, uint32_t src_size,
 	inv_dcache_range(dst_addr, dst_size);
 
 	if (status < 0) {
-		return INTEL_SIP_SMC_STATUS_REJECTED;
+		return INTEL_SIP_SMC_STATUS_ERROR;
 	}
 
 	return INTEL_SIP_SMC_STATUS_OK;
@@ -692,7 +692,7 @@ uint32_t intel_fcs_decryption(uint32_t src_addr, uint32_t src_size,
 	inv_dcache_range(dst_addr, dst_size);
 
 	if (status < 0) {
-		return INTEL_SIP_SMC_STATUS_REJECTED;
+		return INTEL_SIP_SMC_STATUS_ERROR;
 	}
 
 	return INTEL_SIP_SMC_STATUS_OK;

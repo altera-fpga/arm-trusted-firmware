@@ -525,7 +525,7 @@ static int is_out_of_sec_range(uint64_t reg_addr)
 uint32_t intel_secure_reg_read(uint64_t reg_addr, uint32_t *retval)
 {
 	if (is_out_of_sec_range(reg_addr)) {
-		return INTEL_SIP_SMC_STATUS_ERROR;
+		return INTEL_SIP_SMC_STATUS_REJECTED;
 	}
 
 	*retval = mmio_read_32(reg_addr);
@@ -537,7 +537,7 @@ uint32_t intel_secure_reg_write(uint64_t reg_addr, uint32_t val,
 				uint32_t *retval)
 {
 	if (is_out_of_sec_range(reg_addr)) {
-		return INTEL_SIP_SMC_STATUS_ERROR;
+		return INTEL_SIP_SMC_STATUS_REJECTED;
 	}
 
 	switch (reg_addr) {
@@ -556,13 +556,16 @@ uint32_t intel_secure_reg_write(uint64_t reg_addr, uint32_t val,
 uint32_t intel_secure_reg_update(uint64_t reg_addr, uint32_t mask,
 				 uint32_t val, uint32_t *retval)
 {
-	if (!intel_secure_reg_read(reg_addr, retval)) {
-		*retval &= ~mask;
-		*retval |= val & mask;
-		return intel_secure_reg_write(reg_addr, *retval, retval);
+	uint32_t status;
+
+	status = intel_secure_reg_read(reg_addr, retval);
+	if (status != INTEL_SIP_SMC_STATUS_OK) {
+		return status;
 	}
 
-	return INTEL_SIP_SMC_STATUS_ERROR;
+	*retval &= ~mask;
+	*retval |= val & mask;
+	return intel_secure_reg_write(reg_addr, *retval, retval);
 }
 
 /* Intel Remote System Update (RSU) services */
