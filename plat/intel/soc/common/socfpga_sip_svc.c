@@ -27,6 +27,7 @@
 /* Total buffer the driver can hold */
 #define FPGA_CONFIG_BUFFER_SIZE 4
 
+#if SOCFPGA_SIP_SVC_V3
 /* Dynamic NS whitelist (shared across all cores) */
 #define SIP_NS_WHITELIST_MAX			256U
 
@@ -34,6 +35,7 @@ static spinlock_t g_ns_whitelist_lock = {.lock = 0};  /* protects all whitelist 
 static uint32_t g_ns_whitelist[SIP_NS_WHITELIST_MAX];
 static size_t g_ns_whitelist_count;
 static bool g_ns_whitelist_active; /* strict mode off by default */
+#endif
 
 static config_type request_type = NO_REQUEST;
 static int current_block, current_buffer;
