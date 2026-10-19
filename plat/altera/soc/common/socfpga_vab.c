@@ -135,6 +135,53 @@ int socfpga_vab_init(unsigned int image_id)
 	return ret;
 }
 
+/*
+ * Send one VAB certificate to the SDM. cert[0] is the leading word in front
+ * of the certificate. A certificate that fits one command is sent as
+ * VAB_SRC_CERT; a larger (PQC) one is sent as CERTIFICATE_EX over CHUNK_SEND,
+ * which carries its own reserved words, so cert[0] is skipped.
+ */
+static int vab_submit_cert(uint32_t *cert, size_t len_words,
+			   uint32_t *resp_status, unsigned int *resp_status_len)
+{
+	uint32_t resp[2] = {0U};
+	unsigned int resp_len = ARRAY_SIZE(resp);
+	uint32_t cert_hdr;
+	int ret;
+
+	if (len_words <= MBOX_DATA_MAX_LEN) {
+		return mailbox_send_cmd(MBOX_JOB_ID, MBOX_CMD_VAB_SRC_CERT, cert,
+					len_words, 0, resp_status,
+					resp_status_len);
+	}
+
+	ret = mailbox_send_cmd_chunked(MBOX_JOB_ID, MBOX_CMD_CERTIFICATE_EX,
+				       cert + 1, len_words - 1U, resp,
+				       &resp_len);
+
+	/*
+	 * The final CHUNK_SEND_ACK outer status is always STATOK; the
+	 * encapsulated command result lives in the ACK payload:
+	 *   resp[0] = wrapped command response header (error in [10:0])
+	 *   resp[1] = certificate process status
+	 */
+	cert_hdr = (resp_len > 0U) ? resp[0] : 0U;
+	*resp_status = (resp_len > 1U) ? resp[1] : 0U;
+
+	if (ret < 0) {
+		return ret;
+	}
+
+	if ((resp_len == 0U) ||
+	    ((MBOX_RESP_ERR(cert_hdr) == 0U) &&
+	     (resp_len < ARRAY_SIZE(resp)))) {
+		return MBOX_RET_ERROR;
+	}
+
+	/* Return the error the same way as mailbox_send_cmd() */
+	return -(int)MBOX_RESP_ERR(cert_hdr);
+}
+
 int socfpga_vab_authentication(void **p_image, size_t *p_size)
 {
 	int retry_count = 20;
@@ -143,6 +190,7 @@ int socfpga_vab_authentication(void **p_image, size_t *p_size)
 	size_t img_sz, mbox_data_sz;
 	uint8_t *cert_hash_ptr;
 	uint32_t *mbox_relocate_data_addr;
+	uint32_t *cert;
 	uint32_t resp = 0, resp_len = 1;
 	int ret = 0;
 	/*
@@ -170,7 +218,7 @@ int socfpga_vab_authentication(void **p_image, size_t *p_size)
 	/* Generate HASH384 from the image */
 	sha384_start((uint8_t *)img_addr, img_sz, hash384, CHUNKSZ_PER_WD_RESET);
 	cert_hash_ptr = (uint8_t *)(img_addr + img_sz + VAB_CERT_MAGIC_OFFSET +
-								VAB_CERT_FIT_SHA384_OFFSET);
+				    VAB_CERT_FIT_SHA384_OFFSET);
 
 	/*
 	 * Compare the SHA384 found in certificate against the SHA384
@@ -194,40 +242,57 @@ int socfpga_vab_authentication(void **p_image, size_t *p_size)
 
 	mbox_data_sz = BYTE_ALIGN(payload, sizeof(uint32_t)) >> 2;
 
-	/*
-	 * mbox_data_sz is a 32-bit word count. Reject payloads larger than the
-	 * relocation buffer / maximum mailbox payload (MBOX_DATA_MAX_LEN words)
-	 * to prevent an EL3 stack overflow in socfpga_memcpy_s().
-	 */
-	if (mbox_data_sz > MBOX_DATA_MAX_LEN) {
-		ERROR("VAB payload size (%zu words) exceeds max (%d words)\n",
-		      mbox_data_sz, MBOX_DATA_MAX_LEN);
+	/* mbox_data_sz is a 32-bit word count */
+	if ((mbox_data_sz * sizeof(uint32_t)) > MBOX_PQC_LARGE_CERT_MAX_BYTE) {
+		ERROR("VAB payload size (%zu words) exceeds max (%u bytes)\n",
+		      mbox_data_sz, MBOX_PQC_LARGE_CERT_MAX_BYTE);
 		return -EINVAL;
 	}
 
 	VERBOSE("mbox_data_addr = %lx    mbox_data_sz = %zu\n", mbox_data_addr, mbox_data_sz);
 
-	/*
-	 * dsize is the true buffer capacity in words; ssize is the actual word
-	 * count. socfpga_memcpy_s() copies word-wise and rejects ssize > dsize.
-	 */
-	ret = memcpy_s(mbox_relocate_data_addr, MBOX_DATA_MAX_LEN,
-		       (void *)mbox_data_addr, mbox_data_sz);
-	if (ret != 0) {
-		ERROR("Failed to relocate VAB certificate (ret %d)\n", ret);
-		return -EAUTH;
+	if (mbox_data_sz <= MBOX_DATA_MAX_LEN) {
+		/*
+		 * dsize is the true buffer capacity in words; ssize is the
+		 * actual word count. socfpga_memcpy_s() copies word-wise and
+		 * rejects ssize > dsize.
+		 */
+		ret = memcpy_s(mbox_relocate_data_addr, MBOX_DATA_MAX_LEN,
+			       (void *)mbox_data_addr, mbox_data_sz);
+		if (ret != 0) {
+			ERROR("Failed to relocate VAB certificate (ret %d)\n",
+			      ret);
+			return -EAUTH;
+		}
+
+		mbox_relocate_data_addr[0] = 0U;
+		cert = mbox_relocate_data_addr;
+	} else {
+		/*
+		 * Too large for the relocation buffer. CERTIFICATE_EX skips the
+		 * leading word, so the certificate is sent in place.
+		 */
+		cert = (uint32_t *)mbox_data_addr;
 	}
 
-	mbox_relocate_data_addr[0] = 0U;
-
 	do {
-		/* Invoke SMC call to ATF to send the VAB certificate to SDM */
-		ret  = mailbox_send_cmd(MBOX_JOB_ID, MBOX_CMD_VAB_SRC_CERT,
-(uint32_t *)mbox_relocate_data_addr, mbox_data_sz, 0, &resp, &resp_len);
+		ret = vab_submit_cert(cert, mbox_data_sz, &resp, &resp_len);
 
-		/* If SDM is not available, just delay 50ms and retry again */
+		/*
+		 * If SDM is not available, just delay 50ms and retry again.
+		 * CHUNK_SEND is a stateful session with no protocol retry, so
+		 * only a certificate that fits one command is resent.
+		 */
 		/* 0x1FF = The device is busy */
-		if (ret == MBOX_RESP_ERR(0x1FF)) {
+		if ((ret == -MBOX_RESP_ERR(0x1FF)) &&
+		    (mbox_data_sz <= MBOX_DATA_MAX_LEN)) {
+			/*
+			 * resp_len is also the response capacity, and a busy
+			 * reply without payload sets it to 0, so reset both
+			 * before resending.
+			 */
+			resp = 0;
+			resp_len = 1;
 			mdelay(50);
 		} else {
 			break;
@@ -257,7 +322,7 @@ int socfpga_vab_authentication(void **p_image, size_t *p_size)
 		}
 		ERROR("VAB certificate authentication failed in SDM\n");
 		/* 0x1FF = The device is busy */
-		if (ret == MBOX_RESP_ERR(0x1FF)) {
+		if (ret == -MBOX_RESP_ERR(0x1FF)) {
 			ERROR("Operation timed out\n");
 			return -ETIMEOUT;
 		} else if (ret == MBOX_WRONG_ID) {
