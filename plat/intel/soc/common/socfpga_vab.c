@@ -84,13 +84,24 @@ static bool is_vab_device_unowned(void)
 
 size_t get_img_size(uint8_t *img_buf, size_t img_buf_sz)
 {
-	uint8_t *img_buf_end = img_buf + img_buf_sz;
-	uint32_t cert_sz = get_unaligned_le32(img_buf_end - sizeof(uint32_t));
-	uint8_t *p = img_buf_end - cert_sz - sizeof(uint32_t);
+	uint32_t cert_sz;
+	uint8_t *p;
 
-	/* Ensure p is pointing within the img_buf */
-	if (p < img_buf || p > (img_buf_end - VAB_CERT_HEADER_SIZE))
+	/*
+	 * Trailer is [certificate | 4-byte length]. Require room for the full
+	 * certificate header (through SHA-384) plus the length word before any
+	 * dereference. Also reject undersized/overflowing cert_sz so pointer
+	 * arithmetic cannot wrap.
+	 */
+	if (img_buf_sz < (VAB_CERT_HEADER_SIZE + sizeof(uint32_t)))
 		return 0;
+
+	cert_sz = get_unaligned_le32(img_buf + img_buf_sz - sizeof(uint32_t));
+	if ((cert_sz < VAB_CERT_HEADER_SIZE) ||
+	    (cert_sz > (img_buf_sz - sizeof(uint32_t))))
+		return 0;
+
+	p = img_buf + img_buf_sz - sizeof(uint32_t) - cert_sz;
 
 	if (get_unaligned_le32(p) == SDM_CERT_MAGIC_NUM)
 		return (size_t)(p - img_buf);

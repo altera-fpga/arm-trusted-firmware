@@ -34,7 +34,7 @@ struct fcs_hps_vab_certificate_data {
 	uint32_t vab_cert_magic_num;			/* offset 0x10 */
 	uint32_t flags;
 	uint8_t rsvd0_1[8];
-	uint8_t fcs_sha384[FCS_SHA384_WORD_SIZE];	/* offset 0x20 */
+	uint8_t fcs_sha384[FCS_SHA384_BYTE_SIZE];	/* offset 0x20 */
 };
 
 struct fcs_hps_vab_certificate_header {
