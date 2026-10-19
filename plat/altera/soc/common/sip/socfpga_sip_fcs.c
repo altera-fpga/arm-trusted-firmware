@@ -416,10 +416,12 @@ int intel_fcs_random_number_gen_ext(uint32_t session_id, uint32_t context_id,
 }
 
 /*
- * Send a certificate to the SDM. A certificate signed with a PQC key chain
- * exceeds the 4KB a single mailbox command can carry, so such a payload is
- * escalated to the CHUNK_SEND transport (SDM 1.5 PQC Spec section 5.5.2.2)
- * carrying a CERTIFICATE_EX command.
+ * Send a certificate to the SDM. A single mailbox command carries at most
+ * MBOX_DATA_MAX_LEN argument words after its header, so a payload of 4KB or
+ * more (e.g. a certificate signed with a PQC key chain) is sent as a
+ * CERTIFICATE_EX command instead. Like any large mailbox command, it is
+ * transported with CHUNK_SEND (SDM 1.5 PQC Spec section 5.5.2), which in SM
+ * PQC also carries USER_AES_ROOT_KEY_PROVISION_EX.
  *
  * The chunked transport is synchronous: it returns the certificate process
  * status in resp_status rather than completing through the async callback.
@@ -439,10 +441,11 @@ uint32_t intel_fcs_send_cert(uint32_t smc_fid, uint32_t trans_id,
 		return INTEL_SIP_SMC_STATUS_REJECTED;
 	}
 
-	if (size > MBOX_CMD_LARGE_THRESHOLD_BYTE) {
+	if ((size / MBOX_WORD_BYTE) > MBOX_DATA_MAX_LEN) {
 		uint32_t resp[2] = {0U};
 		unsigned int resp_len = ARRAY_SIZE(resp);
 		uint8_t job_id = MBOX_JOB_ID;
+		uint32_t cert_hdr;
 
 		if ((mbox_error == NULL) || (resp_status == NULL)) {
 			return INTEL_SIP_SMC_STATUS_REJECTED;
@@ -459,16 +462,40 @@ uint32_t intel_fcs_send_cert(uint32_t smc_fid, uint32_t trans_id,
 
 		flush_dcache_range(addr, size);
 
+		/*
+		 * CERTIFICATE_EX supplies its own Extended Length header and
+		 * reserved words, so the legacy leading reserved word (cert[0])
+		 * is dropped: the payload is the certificate body only.
+		 */
 		status = mailbox_send_cmd_chunked(job_id,
 						  MBOX_CMD_CERTIFICATE_EX,
-						  (uint32_t *)addr,
-						  size / MBOX_WORD_BYTE,
+						  (uint32_t *)addr + 1,
+						  (size / MBOX_WORD_BYTE) - 1U,
 						  resp, &resp_len);
-		/* SDM reports the process status even on a command error */
-		*resp_status = (resp_len > 0U) ? resp[0] : 0U;
+
+		/*
+		 * The final CHUNK_SEND_ACK outer status is always STATOK; the
+		 * encapsulated command result lives in the ACK payload:
+		 *   resp[0] = wrapped command response header (error in [10:0])
+		 *   resp[1] = certificate process status
+		 */
+		cert_hdr = (resp_len > 0U) ? resp[0] : 0U;
+		*resp_status = (resp_len > 1U) ? resp[1] : 0U;
 
 		if (status < 0) {
 			*mbox_error = -status;
+			return INTEL_SIP_SMC_STATUS_ERROR;
+		}
+
+		if ((resp_len == 0U) ||
+		    ((MBOX_RESP_ERR(cert_hdr) == 0U) &&
+		     (resp_len < ARRAY_SIZE(resp)))) {
+			*mbox_error = -MBOX_RET_ERROR;
+			return INTEL_SIP_SMC_STATUS_ERROR;
+		}
+
+		if (MBOX_RESP_ERR(cert_hdr) != 0U) {
+			*mbox_error = MBOX_RESP_ERR(cert_hdr);
 			return INTEL_SIP_SMC_STATUS_ERROR;
 		}
 
