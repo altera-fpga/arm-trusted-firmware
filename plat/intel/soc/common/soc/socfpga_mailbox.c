@@ -548,16 +548,24 @@ int mailbox_send_cmd(uint32_t job_id, uint32_t cmd, uint32_t *args,
  * transport (SDM 1.5 PQC Spec sections 5.5.2 and 5.5.3).
  *
  * The encapsulated command is built as the logical stream:
- *   [command header (LENGTH = all-1s) | EXTENDED LENGTH | payload...]
- * where EXTENDED LENGTH carries the certificate (payload) size in words. The
- * payload is the full command body exactly as the caller provides it, the same
- * contract as the legacy non-EX command: any command-specific leading word
- * (e.g. the certificate T/reserved word or the provision Configuration word) is
- * part of the caller buffer and is not synthesized here.
+ *   [command header (LENGTH = all-1s) | EXTENDED LENGTH | 0 | 0 | payload...]
+ * where the two zero words are reserved and EXTENDED LENGTH counts them plus
+ * the payload words. The payload is copied as provided; a caller converting a
+ * legacy command must drop any leading word that the reserved words replace
+ * (see intel_fcs_send_cert()).
  *
  * The stream is fragmented into in-order CHUNK_SEND commands, each acknowledged
- * by a CHUNK_SEND_ACK before the next is sent (the protocol has no retry). The
- * final ACK carries the encapsulated command response.
+ * by a CHUNK_SEND_ACK before the next is sent (the protocol has no retry).
+ *
+ * The final CHUNK_SEND_ACK wraps the response of the encapsulated command,
+ * which is returned in response (*resp_len words on return):
+ *   response[0]   = response header of the encapsulated command, with its
+ *                   error code in bits [10:0]
+ *   response[1..] = response data of the encapsulated command, such as the
+ *                   certificate process status
+ * The return value only reflects CHUNK_SEND itself, whose final ACK reports
+ * success even when the encapsulated command fails, so callers must check
+ * the error code in response[0].
  *
  * Note: the TBD NAK codes must be confirmed against the SDM firmware before
  * production use.
@@ -572,20 +580,29 @@ int mailbox_send_cmd_chunked(uint8_t job_id, uint32_t enc_cmd,
 	uint32_t seq = 0U;
 
 	if ((payload == NULL) || (payload_len == 0U) ||
-	    (payload_len > MBOX_CMD_EXT_LEN_MAX_WORD)) {
+	    (payload_len > (MBOX_CMD_EXT_LEN_MAX_WORD -
+			    MBOX_CMD_EXT_RSVD_WORD))) {
 		return MBOX_RET_ERROR;
 	}
 
-	/* EXTENDED LENGTH = certificate (payload) size in words */
-	ext_len = payload_len;
+	/* EXTENDED LENGTH counts the two reserved words plus the payload */
+	ext_len = payload_len + MBOX_CMD_EXT_RSVD_WORD;
 	enc_hdr = MBOX_CLIENT_ID_CMD(MBOX_ATF_CLIENT_ID) |
 		  MBOX_JOB_ID_CMD(job_id) |
 		  MBOX_CMD_LEN_CMD(MBOX_CMD_LEN_EXT_FLAG) |
 		  enc_cmd;
 
-	/* Logical stream = command header + EXTENDED LENGTH + payload */
-	total_word = payload_len + 2U;
+	/*
+	 * Logical stream = command header + EXTENDED LENGTH + two reserved
+	 * zero words + payload.
+	 */
+	total_word = payload_len + MBOX_CMD_EXT_HDR_WORD;
 	large_msg_byte = total_word * MBOX_WORD_BYTE;
+
+	/* The SDM reassembles the whole stream into a fixed size buffer */
+	if (large_msg_byte > MBOX_PQC_LARGE_CERT_MAX_BYTE) {
+		return MBOX_RET_ERROR;
+	}
 
 	spin_lock(&mbox_chunk_lock);
 
@@ -618,8 +635,12 @@ int mailbox_send_cmd_chunked(uint8_t job_id, uint32_t enc_cmd,
 				mbox_chunk_args[slot] = enc_hdr;
 			} else if (idx == 1U) {
 				mbox_chunk_args[slot] = ext_len;
-			} else if (idx >= 2U) {
-				mbox_chunk_args[slot] = payload[idx - 2U];
+			} else if (idx < MBOX_CMD_EXT_HDR_WORD) {
+				/* Reserved zero words (SHA alignment) */
+				mbox_chunk_args[slot] = 0U;
+			} else {
+				mbox_chunk_args[slot] =
+					payload[idx - MBOX_CMD_EXT_HDR_WORD];
 			}
 		}
 		if (status < 0) {

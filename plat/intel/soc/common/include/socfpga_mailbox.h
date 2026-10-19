@@ -137,9 +137,6 @@
 #define MBOX_CMD_CERTIFICATE_EX				0x91
 #define MBOX_CMD_USER_AES_ROOT_KEY_PROVISION_EX		0x92
 
-/* Max payload (bytes of arguments after the command header) per mailbox command */
-#define MBOX_CMD_LARGE_THRESHOLD_BYTE			4096U
-
 /* PSG SIGMA Commands */
 #define MBOX_PSG_SIGMA_TEARDOWN				0xD5
 
@@ -268,11 +265,21 @@
  * A LENGTH field of all-1s in the command header selects the Extended Length
  * header: the word at offset 0x4 then carries a 16-bit EXTENDED LENGTH (number
  * of argument words following the EXTENDED LENGTH word). As a 16-bit field it
- * caps the payload at 65535 words (~256KB). Such large commands are transported
- * to the SDM in chunks using CHUNK_SEND, each acknowledged with CHUNK_SEND_ACK.
+ * caps those words at 65535 (~256KB), which includes the two reserved words
+ * below, leaving at most 65533 payload words. Such large commands are
+ * transported to the SDM in chunks using CHUNK_SEND, each acknowledged with
+ * CHUNK_SEND_ACK.
  */
 #define MBOX_CMD_LEN_EXT_FLAG				0x7FFU
 #define MBOX_CMD_EXT_LEN_MAX_WORD			0xFFFFU
+/*
+ * The Extended Length header is 4 words: command header, EXTENDED LENGTH and
+ * two reserved zero words that keep the certificate data 8-byte (SHA) aligned
+ * in the SDM reassembly buffer. EXTENDED LENGTH counts the two reserved words
+ * plus the payload words.
+ */
+#define MBOX_CMD_EXT_RSVD_WORD				2U
+#define MBOX_CMD_EXT_HDR_WORD				(2U + MBOX_CMD_EXT_RSVD_WORD)
 
 /* CHUNK_SEND chunk header (2 words right after the command header) */
 #define MBOX_CHUNK_SEQ_MASK				0xFFFFU
@@ -282,8 +289,14 @@
 							 ((seq) & MBOX_CHUNK_SEQ_MASK))
 /* word1 = LargeMessageSize in bytes on the first chunk, 0 afterwards */
 
-/* Per-chunk payload budget (bytes/words) and reassembly limits */
-#define MBOX_CHUNK_MAX_PAYLOAD_BYTE			4072U
+/*
+ * Per-chunk payload budget (bytes/words) and reassembly limits.
+ * Each non-final CHUNK_SEND must carry exactly (MBOX_CMD_MAX_WORD - 3) payload
+ * words: the SDM command buffer is 1024 words and the CHUNK_SEND command header,
+ * chunk header word 0 and large-message-size word 1 take three of them. A short
+ * non-final chunk is rejected with INVALID_CHUNK_SIZE (0x2FD).
+ */
+#define MBOX_CHUNK_MAX_PAYLOAD_BYTE			4084U
 #define MBOX_CHUNK_MAX_PAYLOAD_WORD			(MBOX_CHUNK_MAX_PAYLOAD_BYTE / \
 							 MBOX_WORD_BYTE)
 #define MBOX_PQC_LARGE_CERT_MAX_BYTE			(36U * 1024U)
