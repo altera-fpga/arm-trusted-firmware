@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2019-2024, ARM Limited and Contributors. All rights reserved.
  * Copyright (c) 2019-2023, Intel Corporation. All rights reserved.
- * Copyright (c) 2024-2025, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -20,6 +20,7 @@
 
 #include "agilex3_cache.h"
 #include "agilex3_power_manager.h"
+#include "agilex3_system_manager.h"
 #include "ccu/ncore_ccu.h"
 #include "socfpga_dt.h"
 #include "mailbox/socfpga_mailbox_core.h"
@@ -59,6 +60,11 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
 	static console_t console;
 
 	mmio_write_64(PLAT_SEC_ENTRY, PLAT_SEC_WARM_ENTRY);
+	/*
+	 * U-Boot SPL clears this bit. Set it again before Normal world runs
+	 * so the secondary-entry mailbox stays secure.
+	 */
+	mmio_setbits_32(OCRAM_REGION_0_REG_BASE, 1U);
 
 	console_16550_register(PLAT_INTEL_UART_BASE, PLAT_UART_CLOCK,
 			       PLAT_BAUDRATE, &console);

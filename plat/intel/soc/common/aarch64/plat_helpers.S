@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2019-2023, ARM Limited and Contributors. All rights reserved.
  * Copyright (c) 2019-2023, Intel Corporation. All rights reserved.
- * Copyright (c) 2024, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -37,9 +37,13 @@ func plat_secondary_cold_boot_setup
 	/* Wait until the it gets reset signal from rstmgr gets populated */
 poll_mailbox:
 #if	PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX5
-	mov_imm x0, PLAT_SEC_ENTRY
-	cbz	x0, poll_mailbox
-	br      x0
+	mov_imm	x0, PLAT_SEC_ENTRY
+	dc	ivac, x0
+	dsb	sy
+	isb
+	ldr	x1, [x0]
+	cbz	x1, poll_mailbox
+	br	x1
 #else
 	wfi
 	mov_imm	x0, PLAT_SEC_ENTRY

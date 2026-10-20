@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2019-2025, Arm Limited and Contributors. All rights reserved.
  * Copyright (c) 2019-2023, Intel Corporation. All rights reserved.
- * Copyright (c) 2024-2025, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -107,8 +107,12 @@ void bl2_early_platform_setup2(u_register_t x0 __unused,
 	/* Configure the pinmux */
 	config_pinmux(&reverse_handoff_ptr);
 
-	/* Configure OCRAM to NON SECURE ACCESS */
-	mmio_write_32(OCRAM_REGION_0_REG_BASE, OCRAM_NON_SECURE_ENABLE);
+	/*
+	 * Bit 0 of OCRAM region 0 is the secure attribute. Leave it set so
+	 * Normal world cannot overwrite PLAT_SEC_ENTRY. SDMMC DMA is switched
+	 * to a secure master before the card is used.
+	 */
+	mmio_setbits_32(OCRAM_REGION_0_REG_BASE, 1U);
 	mmio_write_32(SOCFPGA_L4_PER_SCR_REG_BASE + SOCFPGA_SDMMC_SECU_BIT,
 		SOCFPGA_SDMMC_SECU_BIT_ENABLE);
 	mmio_write_32(SOCFPGA_L4_SYS_SCR_REG_BASE + SOCFPGA_SDMMC_SECU_BIT,
@@ -191,6 +195,12 @@ void bl2_plat_arch_setup(void)
 	switch (boot_source) {
 	case BOOT_SOURCE_SDMMC:
 		NOTICE("SOCFPGA: SDMMC boot\n");
+		/*
+		 * The ADMA descriptor lives in secure OCRAM. Mark SDMMC DMA
+		 * secure so it can fetch that descriptor and load BL31.
+		 */
+		mmio_write_32(SOCFPGA_SYSMGR(IO_TBU_STREAM_CTRL_REG_2_SDMMC),
+			      ENABLE_STREAMID_SECURE_TX);
 		cdns_mmc_init(&params, &mmc_info);
 		socfpga_io_setup(boot_source, PLAT_SDMMC_DATA_BASE);
 		break;
