@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2019-2023, Intel Corporation. All rights reserved.
- * Copyright (c) 2024, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -452,6 +452,7 @@ typedef struct coh_ss_id {
 
 uint32_t init_ncore_ccu(void);
 void ncore_enable_ocram_firewall(void);
+void ncore_enable_ocram_mailbox_firewall(void);
 void setup_smmu_stream_id(void);
 int flush_l3_dcache(void);
 

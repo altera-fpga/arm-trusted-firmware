@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2019-2020, ARM Limited and Contributors. All rights reserved.
  * Copyright (c) 2019-2022, Intel Corporation. All rights reserved.
- * Copyright (c) 2024-2025, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -187,6 +187,9 @@ static const gicv2_driver_data_t plat_gicv2_gic_data = {
 void bl31_platform_setup(void)
 {
 	socfpga_delay_timer_init();
+
+	/* Keep the secondary-entry mailbox block secure. */
+	ncore_enable_ocram_mailbox_firewall();
 
 	/* Initialize the gic cpu and distributor interfaces */
 	gicv2_driver_init(&plat_gicv2_gic_data);
