@@ -673,6 +673,11 @@ uint32_t intel_fcs_decryption(uint32_t src_addr, uint32_t src_size,
 		return INTEL_SIP_SMC_STATUS_REJECTED;
 	}
 
+	/* Owner ID is two words at FCS_OWNER_ID_OFFSET. */
+	if (src_size < (FCS_OWNER_ID_OFFSET + (2U * MBOX_WORD_BYTE))) {
+		return INTEL_SIP_SMC_STATUS_REJECTED;
+	}
+
 	/* flush cache before mmio read to avoid reading old values */
 	inv_dcache_range(src_addr, src_size);
 	id_offset = src_addr + FCS_OWNER_ID_OFFSET;
@@ -797,6 +802,11 @@ int intel_fcs_decryption_ext(uint32_t smc_fid, uint32_t trans_id,
 	}
 
 	if (!is_size_4_bytes_aligned(src_size)) {
+		return INTEL_SIP_SMC_STATUS_REJECTED;
+	}
+
+	/* Owner ID is two words at FCS_OWNER_ID_OFFSET. */
+	if (src_size < (FCS_OWNER_ID_OFFSET + (2U * MBOX_WORD_BYTE))) {
 		return INTEL_SIP_SMC_STATUS_REJECTED;
 	}
 
