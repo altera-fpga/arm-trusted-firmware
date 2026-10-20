@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2019-2023, ARM Limited and Contributors. All rights reserved.
  * Copyright (c) 2019-2023, Intel Corporation. All rights reserved.
- * Copyright (c) 2024-2025, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -304,7 +304,12 @@ int socfpga_validate_power_state(unsigned int power_state,
 {
 	VERBOSE("%s: power_state: 0x%x\n", __func__, power_state);
 
-	return PSCI_E_SUCCESS;
+	/*
+	 * CPU suspend is not implemented. Returning success without selecting
+	 * a local power state makes the common PSCI code enter the panic path.
+	 */
+	(void)req_state;
+	return PSCI_E_INVALID_PARAMS;
 }
 
 int socfpga_validate_ns_entrypoint(unsigned long ns_entrypoint)
