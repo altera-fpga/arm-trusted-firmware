@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2020-2023, Intel Corporation. All rights reserved.
- * Copyright (c) 2024-2025, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -2733,18 +2733,24 @@ int intel_fcs_aes_crypt_init(uint32_t session_id, uint32_t context_id,
 	/* ptr to get param_addr value */
 	uint64_t *param_addr_ptr;
 
-	param_addr_ptr = (uint64_t *) param_addr;
-
 	/* Check if mbox_error is not NULL or 0xF or 0x3FF */
 	if (mbox_error == NULL || *mbox_error > 0xF ||
 		(*mbox_error != 0 && *mbox_error != 0x3FF)) {
 		return INTEL_SIP_SMC_STATUS_REJECTED;
 	}
 
-	/* Check if param_addr is not 0 or larger that 0xFFFFFFFFFF */
-	if (param_addr == 0 || param_addr > 0xFFFFFFFFFF) {
+	/*
+	 * The mode word is an 8-byte load. Reject a short, misaligned,
+	 * or non-DDR span before that load or the later parameter copy.
+	 */
+	if ((param_size < sizeof(uint64_t)) ||
+	    ((param_size % MBOX_WORD_BYTE) != 0U) ||
+	    !is_8_bytes_aligned(param_addr) ||
+	    !is_address_in_ddr_range(param_addr, param_size)) {
 		return INTEL_SIP_SMC_STATUS_REJECTED;
 	}
+
+	param_addr_ptr = (uint64_t *)param_addr;
 
 	/*
 	 * Check if not ECB, CBC and CTR, GCM and GCM-GHASH mode (only for Agilex3),
