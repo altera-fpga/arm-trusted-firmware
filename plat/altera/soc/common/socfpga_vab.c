@@ -313,8 +313,8 @@ int socfpga_vab_authentication(void **p_image, size_t *p_size)
 		 */
 		if (ret == -MBOX_RESP_ERR(0x85)) {
 			if (is_vab_device_unowned()) {
-				ERROR("SDM VAB skipped (unowned) at 0x%lx (%zu bytes)\n",
-				      img_addr, img_sz);
+				NOTICE("SDM VAB skipped (unowned) at 0x%lx (%zu bytes)\n",
+				       img_addr, img_sz);
 				return 0;
 			}
 			ERROR("VAB not allowed under security settings\n");
