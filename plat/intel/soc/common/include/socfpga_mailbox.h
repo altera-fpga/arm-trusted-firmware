@@ -76,6 +76,8 @@
 /* SEU Commands */
 #define MBOX_CMD_SEU_ERR_READ				0x3C
 #define MBOX_CMD_SAFE_INJECT_SEU_ERR			0x41
+/* EMIF ECC error reporting */
+#define MBOX_CMD_READ_EMIF_ERROR			0x43
 
 /* RSU Commands */
 #define MBOX_GET_SUBPARTITION_TABLE			0x5A
