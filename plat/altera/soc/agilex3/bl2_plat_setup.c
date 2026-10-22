@@ -259,14 +259,15 @@ int bl2_plat_handle_post_image_load(unsigned int image_id)
 #if SOCFPGA_SECURE_VAB_AUTH
 	/*
 	 * VAB Authentication start here.
-	 * If failed to authenticate, shall not proceed to process BL31 and hang.
+	 * If failed to authenticate, return the error so that BL2 stops in
+	 * plat_error_handler() instead of processing the image.
 	 */
 	int ret = 0;
 
 	ret = socfpga_vab_init(image_id);
 	if (ret < 0) {
 		ERROR("SOCFPGA: VAB Authentication failed\n");
-		wfi();
+		return ret;
 	}
 #endif
 
