@@ -114,6 +114,7 @@ BL31_SOURCES	+=	\
 		plat/altera/soc/common/socfpga_topology.c		\
 		plat/altera/soc/common/sip/socfpga_sip_ecc.c		\
 		plat/altera/soc/common/sip/socfpga_sip_fcs.c		\
+		plat/altera/soc/common/soc/socfpga_firewall.c		\
 		plat/altera/soc/common/soc/socfpga_system_manager.c	\
 		plat/altera/soc/common/soc/socfpga_reset_manager.c
 

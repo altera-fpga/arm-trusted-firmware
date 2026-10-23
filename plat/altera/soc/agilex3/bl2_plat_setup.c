@@ -37,6 +37,7 @@
 #include "socfpga_f2sdram_manager.h"
 #include "socfpga_handoff.h"
 #include "mailbox/socfpga_mailbox_core.h"
+#include "socfpga_noc.h"
 #include "socfpga_private.h"
 #include "socfpga_reset_manager.h"
 #include "socfpga_ros.h"
@@ -107,11 +108,10 @@ void bl2_early_platform_setup2(u_register_t x0 __unused,
 	config_pinmux(&reverse_handoff_ptr);
 
 	/*
-	 * Bit 0 of OCRAM region 0 is the secure attribute. Leave it set so
-	 * Normal world cannot overwrite PLAT_SEC_ENTRY. SDMMC DMA is switched
-	 * to a secure master before the card is used.
+	 * Protect only the PLAT_SEC_ENTRY OCRAM page; leave the rest NS for
+	 * SPL/U-Boot and SDMMC ADMA (ES-14868).
 	 */
-	mmio_setbits_32(OCRAM_REGION_0_REG_BASE, 1U);
+	socfpga_ocram_protect_sec_entry();
 	mmio_write_32(SOCFPGA_L4_PER_SCR_REG_BASE + SOCFPGA_SDMMC_SECU_BIT,
 		SOCFPGA_SDMMC_SECU_BIT_ENABLE);
 	mmio_write_32(SOCFPGA_L4_SYS_SCR_REG_BASE + SOCFPGA_SDMMC_SECU_BIT,
@@ -195,12 +195,6 @@ void bl2_plat_arch_setup(void)
 	switch (boot_source) {
 	case BOOT_SOURCE_SDMMC:
 		NOTICE("SOCFPGA: SDMMC boot\n");
-		/*
-		 * The ADMA descriptor lives in secure OCRAM. Mark SDMMC DMA
-		 * secure so it can fetch that descriptor and load BL31.
-		 */
-		mmio_write_32(SOCFPGA_SYSMGR(IO_TBU_STREAM_CTRL_REG_2_SDMMC),
-			      ENABLE_STREAMID_SECURE_TX);
 		cdns_mmc_init(&params, &mmc_info);
 		socfpga_io_setup(boot_source, PLAT_SDMMC_DATA_BASE);
 		break;
