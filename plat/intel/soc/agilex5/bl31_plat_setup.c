@@ -24,6 +24,7 @@
 #include "ccu/ncore_ccu.h"
 #include "socfpga_dt.h"
 #include "socfpga_mailbox.h"
+#include "socfpga_noc.h"
 #include "socfpga_private.h"
 #include "socfpga_reset_manager.h"
 #include "../../../altera/soc/common/cli/cli.h"
@@ -60,10 +61,10 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
 
 	mmio_write_64(PLAT_SEC_ENTRY, PLAT_SEC_WARM_ENTRY);
 	/*
-	 * U-Boot SPL clears this bit. Set it again before Normal world runs
-	 * so the secondary-entry mailbox stays secure.
+	 * SPL may open all of OCRAM to NS. Re-apply fine-grained protect so
+	 * only the PLAT_SEC_ENTRY page stays secure (ES-14868).
 	 */
-	mmio_setbits_32(OCRAM_REGION_0_REG_BASE, 1U);
+	socfpga_ocram_protect_sec_entry();
 
 	console_16550_register(PLAT_INTEL_UART_BASE, PLAT_UART_CLOCK,
 			       PLAT_BAUDRATE, &console);
