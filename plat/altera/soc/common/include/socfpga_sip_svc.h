@@ -360,17 +360,15 @@ uintptr_t sip_smc_handler_v2(uint32_t smc_fid,
 #define ALTERA_SIP_SMC_ASYNC_FCS_HKDF_REQUEST					(0x42000166)
 #define ALTERA_SIP_SMC_ASYNC_FCS_CREATE_CS_KEY					(0x42000167)
 
-/* Config DMA Services */
-#define ALTERA_SIP_SMC_CONFIG_DMA_INIT						(0x42000168)
-#define ALTERA_SIP_SMC_CONFIG_DMA_TRANSFER					(0x42000169)
-#define ALTERA_SIP_SMC_CONFIG_DMA_DEINIT					(0x4200016A)
+/* 0x42000168 - 0x42000183 are reserved for the secure-client EFUSE services. */
 
-/*
- * SM PQC large certificate transport (AES ROOT KEY PROVISION).
- * 0x42000168 - 0x42000183 are reserved for Config DMA and the pending
- * secure-client EFUSE work, so this FID starts at 0x42000184 to avoid overlap.
- */
+/* SM PQC large certificate transport (AES ROOT KEY PROVISION) */
 #define ALTERA_SIP_SMC_ASYNC_FCS_USER_AES_ROOT_KEY_PROVISION_EX				(0x42000184)
+
+/* Config DMA Services */
+#define ALTERA_SIP_SMC_CONFIG_DMA_INIT						(0x42000185)
+#define ALTERA_SIP_SMC_CONFIG_DMA_TRANSFER					(0x42000186)
+#define ALTERA_SIP_SMC_CONFIG_DMA_DEINIT					(0x42000187)
 
 #define GET_CLIENT_ID(x)							(((x) & 0xF0) >> 4)
 #define GET_JOB_ID(x)								((x) & 0x0F)
