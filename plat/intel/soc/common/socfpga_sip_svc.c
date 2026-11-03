@@ -2442,8 +2442,10 @@ static uintptr_t sip_smc_handler_v3(uint32_t smc_fid,
 	case ALTERA_SIP_SMC_ASYNC_SECURE_EFUSE_PUBKEY_PROGRAM:
 	{
 		uint32_t nwords = (uint32_t)x4;
-		uint32_t hash_type = (uint32_t)x2 & MBOX_EFUSE_PUBKEY_HASH_TYPE_MASK;
-		uint32_t key_words, hash_words;
+		uint32_t pk_flags = (uint32_t)x2;
+		uint32_t hash_type = pk_flags & MBOX_EFUSE_PUBKEY_HASH_TYPE_MASK;
+		uint32_t num_hash = ((pk_flags & MBOX_EFUSE_PUBKEY_NUM_HASH_MASK) >>
+				     MBOX_EFUSE_PUBKEY_NUM_HASH_SHIFT) + 1U;
 		uint32_t *buf = (uint32_t *)x3;
 
 		if (buf == NULL) {
@@ -2452,23 +2454,22 @@ static uintptr_t sip_smc_handler_v3(uint32_t smc_fid,
 			SMC_RET1(handle, INTEL_SIP_SMC_STATUS_REJECTED);
 		}
 
-		if (hash_type == MBOX_EFUSE_PUBKEY_HASH_TYPE_SECP256R1) {
-			key_words = MBOX_EFUSE_PUBKEY_SECP256R1_WORDS;
-		} else if (hash_type == MBOX_EFUSE_PUBKEY_HASH_TYPE_SECP384R1) {
-			key_words = MBOX_EFUSE_PUBKEY_SECP384R1_WORDS;
-		} else {
+		if ((pk_flags & ~MBOX_EFUSE_PUBKEY_FLAGS_VALID_MASK) != 0U) {
+			ERROR("MBOX: 0x%x: EFUSE_PUBKEY_PROGRAM reserved flags 0x%x\n",
+			      smc_fid, pk_flags);
+			SMC_RET1(handle, INTEL_SIP_SMC_STATUS_REJECTED);
+		}
+
+		if (hash_type != MBOX_EFUSE_PUBKEY_HASH_TYPE_SECP384R1) {
 			ERROR("MBOX: 0x%x: EFUSE_PUBKEY_PROGRAM invalid hash type 0x%x\n",
 			      smc_fid, hash_type);
 			SMC_RET1(handle, INTEL_SIP_SMC_STATUS_REJECTED);
 		}
 
-		hash_words = (nwords > MBOX_EFUSE_PUBKEY_HEADER_WORDS) ?
-			     (nwords - MBOX_EFUSE_PUBKEY_HEADER_WORDS) : 0U;
-
-		/* Length covers the 2-word header plus 1 to 5 sets of root keys */
-		if ((hash_words == 0U) ||
-		    ((hash_words % key_words) != 0U) ||
-		    ((hash_words / key_words) > MBOX_EFUSE_PUBKEY_MAX_KEY_SETS)) {
+		/* Length covers the 2-word header plus num_hash root key hashes */
+		if ((num_hash > MBOX_EFUSE_PUBKEY_MAX_KEY_SETS) ||
+		    (nwords != (MBOX_EFUSE_PUBKEY_HEADER_WORDS +
+				(num_hash * MBOX_EFUSE_PUBKEY_SECP384R1_WORDS)))) {
 			ERROR("MBOX: 0x%x: EFUSE_PUBKEY_PROGRAM invalid length %u words\n",
 			      smc_fid, nwords);
 			SMC_RET1(handle, INTEL_SIP_SMC_STATUS_REJECTED);
@@ -2481,7 +2482,7 @@ static uintptr_t sip_smc_handler_v3(uint32_t smc_fid,
 		}
 
 		buf[0] = MBOX_EFUSE_PUBKEY_MAGIC_WORD;
-		buf[1] = (uint32_t)x2;  /* flags: T[31], S[30], hash_type[1:0] */
+		buf[1] = pk_flags;
 
 		status = mailbox_send_cmd_async_v3(GET_CLIENT_ID(x1),
 						   GET_JOB_ID(x1),
