@@ -2648,15 +2648,17 @@ static uintptr_t sip_smc_handler_v3(uint32_t smc_fid,
 	case ALTERA_SIP_SMC_ASYNC_SECURE_DISABLE_ENTRY_TO_OWNED:
 	{
 		/* Magic number designed by firmware, used to trigger the disown. */
-		const uint32_t disable_entry_to_owned_magic = 0x31168617U;
-		uint32_t t_bit = ((uint32_t)x2 != 0U) ? (1U << 31) : 0U;
-		uint32_t payload = disable_entry_to_owned_magic | t_bit;
+		const uint32_t disable_prov_to_owned_magic = 0x31168617U;
+		uint32_t payload[2] = {
+			((uint32_t)x2 != 0U) ? (1U << 31) : 0U,
+			disable_prov_to_owned_magic,
+		};
 
 		status = mailbox_send_cmd_async_v3(GET_CLIENT_ID(x1),
 						   GET_JOB_ID(x1),
-						   MBOX_CMD_DISABLE_ENTRY_TO_OWNED,
-						   &payload,
-						   1U,
+						   MBOX_CMD_DISABLE_PROV_TO_OWNED,
+						   payload,
+						   ARRAY_SIZE(payload),
 						   MBOX_CMD_FLAG_CASUAL,
 						   sip_smc_cmd_cb_ret2,
 						   NULL,
