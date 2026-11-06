@@ -66,7 +66,7 @@
 #define PLAT_MMC_DATA_SIZE					(0x100000)
 #define SOCFPGA_MMC_BLOCK_SIZE					U(32768)
 #else
-#define PLAT_MMC_DATA_BASE					(0x0007D000)
+#define PLAT_MMC_DATA_BASE					(0x0007C000)
 #define PLAT_MMC_DATA_SIZE					(0x2000)
 #define SOCFPGA_MMC_BLOCK_SIZE					U(8192)
 #endif
@@ -161,6 +161,7 @@
  */
 #define DRAM_BASE						(0x80000000)
 #define DRAM_SIZE						(0x80000000)
+#define PLAT_DDR_SECURE_SIZE					(0x00100000)
 #define DDR_HW_SIZE						(0x40000000)
 
 #define OCRAM_BASE						(0x00000000)

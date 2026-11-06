@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include <lib/cassert.h>
 #include <lib/mmio.h>
 #include <lib/utils_def.h>
 
@@ -161,6 +162,11 @@ void enable_ocram_firewall(void)
 #define OCRAM_SEC_ENTRY_LIMIT			0x0007EFFFU
 #define OCRAM_NS_HANDOFF_BASE			0x0007F000U
 #define OCRAM_NS_HANDOFF_LIMIT			0x0007FFFFU
+
+/* BL2 and its SDMMC buffer rely on the whole BL2 region staying NS. */
+CASSERT((BL2_BASE >= OCRAM_NS_LOW_BASE) &&
+	(BL2_LIMIT <= (OCRAM_NS_LOW_LIMIT + 1U)),
+	assert_bl2_within_ocram_ns_region);
 
 static void ocram_fw_write_addr_reg(uintptr_t reg, uint32_t val)
 {
