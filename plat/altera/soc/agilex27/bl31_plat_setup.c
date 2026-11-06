@@ -190,7 +190,7 @@ gicv3_driver_data_t plat_gicv3_gic_data = {
  ******************************************************************************/
 void bl31_platform_setup(void)
 {
-	//fixme socfpga_delay_timer_init();
+	socfpga_delay_timer_init();
 
 	/* TODO: DTB not available */
 	// socfpga_dt_populate_gicv3_config(SOCFPGA_DTB_BASE, &plat_gicv3_gic_data);
