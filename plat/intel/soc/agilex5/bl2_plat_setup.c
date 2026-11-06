@@ -16,6 +16,7 @@
 #include <drivers/generic_delay_timer.h>
 #include <drivers/synopsys/dw_mmc.h>
 #include <drivers/ti/uart/uart_16550.h>
+#include <lib/cassert.h>
 #include <lib/mmio.h>
 #include <lib/xlat_tables/xlat_tables_v2.h>
 
@@ -51,6 +52,17 @@ static struct mmc_device_info mmc_info;
 
 /* Declare cadence idmac descriptor */
 extern struct cdns_idmac_desc cdns_desc[CONFIG_CDNS_DESC_COUNT] __aligned(8);
+
+/* The SDMMC buffer is a non-secure DMA target, keep it out of secure memory. */
+#if ARM_LINUX_KERNEL_AS_BL33
+CASSERT((PLAT_MMC_DATA_BASE >= (DRAM_BASE + PLAT_DDR_SECURE_SIZE)) &&
+	(PLAT_MMC_DATA_BASE + SOCFPGA_MMC_BLOCK_SIZE - DRAM_BASE <= DRAM_SIZE),
+	assert_mmc_buffer_in_safe_region);
+#else
+CASSERT((PLAT_MMC_DATA_BASE >= BL2_BASE) &&
+	(PLAT_MMC_DATA_BASE + SOCFPGA_MMC_BLOCK_SIZE <= BL2_LIMIT),
+	assert_mmc_buffer_in_safe_region);
+#endif
 
 const mmap_region_t agilex_plat_mmap[] = {
 	MAP_REGION_FLAT(DRAM_BASE, DRAM_SIZE,

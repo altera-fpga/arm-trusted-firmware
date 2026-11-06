@@ -210,7 +210,7 @@ static void sdram_set_firewall_non_f2sdram(void)
 		 * Keep first 1MB of SDRAM memory region as secure region when
 		 * using ATF flow, where the ATF code is located.
 		 */
-		value += SZ_1M;
+		value += PLAT_DDR_SECURE_SIZE;
 
 		/* Setting non-secure MPU region base and base extended */
 		lower = LO(value);
@@ -273,7 +273,7 @@ static void sdram_set_firewall_f2sdram(void)
 		/* Keep first 1MB of SDRAM memory region as secure region when
 		 * using ATF flow, where the ATF code is located.
 		 */
-		value += SZ_1M;
+		value += PLAT_DDR_SECURE_SIZE;
 
 		/* Setting base and base extended */
 		lower = LO(value);
