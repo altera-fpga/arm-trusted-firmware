@@ -41,19 +41,17 @@
 #define REG_CH_CFG_LO					0x20	/* Config Low */
 #define REG_CH_CFG_HI					0x24	/* Config High */
 #define REG_CH_LLP					0x28	/* Linked List Pointer */
+#define REG_CH_LLP_HI					0x2C	/* Linked List Pointer [63:32] */
 #define REG_CH_STATUS					0x30	/* Status */
 #define REG_CH_INTSTATUS_ENABLE				0x80	/* Interrupt Enable status */
 #define REG_CH_INTSTATUS				0x88	/* Interrupt status */
 #define REG_CH_INTCLEAR					0x98	/* Interrupt clear */
 
-/* Channel Control bits */
-#define CH_CTRL_START					BIT(0)
-#define CH_CTRL_INT_EN					BIT(1)
-#define CH_CTRL_LLP_EN					BIT(2)	/* Enable LLP walking */
-
-/* Channel Status bits */
-#define CH_STATUS_DONE					BIT(0)
-#define CH_STATUS_BUSY					BIT(1)
+/* DMAC_CHENREG fields for channel ch */
+#define DMAC_CHEN_EN(ch)				BIT(ch)
+#define DMAC_CHEN_EN_WE(ch)				BIT((ch) + 8)
+#define DMAC_CHEN_SUSP(ch)				BIT((ch) + 16)
+#define DMAC_CHEN_SUSP_WE(ch)				BIT((ch) + 24)
 
 /* Channel Interrupt Status bits */
 #define CH_INTSTAT_BLOCK_TFR_DONE			BIT(0)	/* Block transfer done */
@@ -61,17 +59,15 @@
 #define CH_INTSTAT_SRC_TRANSCOMP			BIT(3)	/* Source transaction complete */
 #define CH_INTSTAT_DST_TRANSCOMP			BIT(4)	/* Dest transaction complete */
 #define CH_INTSTAT_SRC_SLV_ERR				BIT(7)	/* Source slave error */
+#define CH_INTSTAT_CH_SUSPENDED				BIT(29)	/* Channel suspended */
 
-/* Common interrupt status masks */
-#define CH_INTSTAT_TRANSFER_COMPLETE_MASK \
-	(CH_INTSTAT_BLOCK_TFR_DONE | CH_INTSTAT_SRC_TRANSCOMP | \
-		CH_INTSTAT_DST_TRANSCOMP)	/* 0x19 */
-#define CH_INTSTAT_DMA_TRANSFER_COMPLETE_MASK \
+/* All DMA, LLI and slave interface error bits */
+#define CH_INTSTAT_ERROR_MASK				(GENMASK(21, 16) | GENMASK(14, 5))
+#define CH_INTSTAT_ENABLE_MASK \
 	(CH_INTSTAT_BLOCK_TFR_DONE | CH_INTSTAT_DMA_TFR_DONE | \
-		CH_INTSTAT_DST_TRANSCOMP)	/* 0x13 */
-#define CH_INTSTAT_ERROR_MASK				CH_INTSTAT_SRC_SLV_ERR	/* 0x80 */
+		CH_INTSTAT_CH_SUSPENDED | CH_INTSTAT_ERROR_MASK)
+#define CH_INTCLEAR_ALL					0xFFFFFFFFU
 
-/* Fixme: verify the CTL channel register */
 /* CTL Register - Source/Destination Transfer Width */
 #define CH_CTL_SRC_TR_WIDTH_SHIFT			8
 #define CH_CTL_DST_TR_WIDTH_SHIFT			11
@@ -90,13 +86,20 @@
 #define CH_CTL_SINC(x)					(((x) & 0x1) << CH_CTL_SINC_SHIFT)
 #define CH_CTL_DINC(x)					(((x) & 0x1) << CH_CTL_DINC_SHIFT)
 
-/* Transfer Type and Flow Control */
-#define CH_CTL_TT_FC_SHIFT				20
-#define CH_CTL_TT_FC(x)					(((x) & 0x7) << CH_CTL_TT_FC_SHIFT)
+/* CTL encodings: SINC/DINC 0 = increment, 1 = fixed; MSIZE 6 = 128 beats */
+#define CH_CTL_ADDR_INC					0x0
+#define CH_CTL_ADDR_FIXED				0x1
+#define CH_CTL_MSIZE_1					0x0
+#define CH_CTL_MSIZE_128				0x6
+#define CH_CTL_TR_WIDTH_256				0x5
 
 /* Transfer type / flow controller values */
-#define TT_FC_MEM_TO_PER_DMAC				0x1 /* DMA flow controller */
-#define TT_FC_MEM_TO_PER_PER				0x5 /* Peripheral flow controller */
+#define TT_FC_MEM_TO_PER_DMAC				0x1 /* Legacy, not used */
+#define TT_FC_PER_TO_MEM_DMAC				0x2 /* StreamSplitter credit handshake */
+
+/* Handshake select: 0 = hardware, 1 = software */
+#define CH_CFG_HS_SEL_HW				0x0
+#define CH_CFG_HS_SEL_SW				0x1
 
 /* LLI Descriptor CTL_HIGH register bits */
 #define LLI_CTL_HIGH_VALID_BIT				BIT(31)	/* bit63 of CTL */
@@ -111,18 +114,18 @@
 #define CH_CFG_H_TT_FC_MASK				(0x7U << CH_CFG_H_TT_FC_POS)
 #define CH_CFG_H_TT_FC(x)				(((x) & 0x7U) << CH_CFG_H_TT_FC_POS)
 
-/* Destination Handshake Interface Select */
-#define CH_CFG_H_HS_SEL_DST_POS				3
-#define CH_CFG_H_HS_SEL_DST_MASK			(0x1U << CH_CFG_H_HS_SEL_DST_POS)
-#define CH_CFG_H_HS_SEL_DST(x)				(((x) & 0x1U) << CH_CFG_H_HS_SEL_DST_POS)
-
 /* Source Handshake Interface Select */
-#define CH_CFG_H_HS_SEL_SRC_POS				4
+#define CH_CFG_H_HS_SEL_SRC_POS				3
 #define CH_CFG_H_HS_SEL_SRC_MASK			(0x1U << CH_CFG_H_HS_SEL_SRC_POS)
 #define CH_CFG_H_HS_SEL_SRC(x)				(((x) & 0x1U) << CH_CFG_H_HS_SEL_SRC_POS)
 
+/* Destination Handshake Interface Select */
+#define CH_CFG_H_HS_SEL_DST_POS				4
+#define CH_CFG_H_HS_SEL_DST_MASK			(0x1U << CH_CFG_H_HS_SEL_DST_POS)
+#define CH_CFG_H_HS_SEL_DST(x)				(((x) & 0x1U) << CH_CFG_H_HS_SEL_DST_POS)
+
 /* Source Peripheral ID */
-#define CH_CFG_H_SRC_PER_POS				8
+#define CH_CFG_H_SRC_PER_POS				7
 #define CH_CFG_H_SRC_PER_MASK				(0xFU << CH_CFG_H_SRC_PER_POS)
 #define CH_CFG_H_SRC_PER(x)				(((x) & 0xFU) << CH_CFG_H_SRC_PER_POS)
 
@@ -131,8 +134,12 @@
 #define CH_CFG_H_DST_PER_MASK				(0xFU << CH_CFG_H_DST_PER_POS)
 #define CH_CFG_H_DST_PER(x)				(((x) & 0xFU) << CH_CFG_H_DST_PER_POS)
 
+/* Source/Destination outstanding request limit (value + 1) */
+#define CH_CFG_H_SRC_OSR_LMT(x)				(((x) & 0xFU) << 23)
+#define CH_CFG_H_DST_OSR_LMT(x)				(((x) & 0xFU) << 27)
+
 /* Channel Priority */
-#define CH_CFG_H_PRIORITY_POS				15
+#define CH_CFG_H_PRIORITY_POS				17
 #define CH_CFG_H_PRIORITY_MASK				(0x7U << CH_CFG_H_PRIORITY_POS)
 #define CH_CFG_H_PRIORITY(x)				(((x) & 0x7U) << CH_CFG_H_PRIORITY_POS)
 
@@ -152,16 +159,20 @@
 #define CH_CFG_L_DEST_MULTBLK_TYPE(x) \
 	(((x) & 0x3U) << CH_CFG_L_DEST_MULTBLK_TYPE_POS)
 
-/* BLOCK_TS limit — choose safely for your IP configuration */
-#define DMA_MAX_BLOCK_TS				128
+/* Transfer sizing: 256-bit beats, 4 KiB credit quantum, 4 MiB per LLI */
+#define CONFIG_DMA_TR_WIDTH_BYTES			32U
+#define CONFIG_DMA_CHUNK_BYTES				U(0x1000)
+#define CONFIG_DMA_MAX_LLI_BYTES			U(0x400000)
+#define DMA_MAX_BLOCK_TS \
+	(CONFIG_DMA_MAX_LLI_BYTES / CONFIG_DMA_TR_WIDTH_BYTES)	/* 0x20000 beats */
 
-/* Maximum single-block transfer size threshold = 4KB
- * Transfers > this size use multi-block LLI mode
- * Value = DMA_MAX_BLOCK_TS * transfer_width (128 * 32 = 4096)
- */
-#define DMA_SINGLE_BLOCK_MAX_BYTES			4096
+/* DMA manager address width */
+#define CONFIG_DMA_ADDR_LIMIT				BIT_64(40)
 
-/* Safety: max descriptors per transfer (split by blocks) */
+/* SDM DCS StreamSplitter FIFO */
+#define CONFIG_DMA_DCS_FIFO_ADDR			0x18000000ULL
+
+/* Max descriptors per transfer, bounded by the LLI pool */
 #define MAX_LLIS_PER_TRANSFER				32
 
 /*
@@ -200,13 +211,14 @@ void dw_dma_chan_free(int ch);
 int dw_dma_prep_h2d_multiblock(int ch, uintptr_t src_addr,
 				uintptr_t dst_periph_addr,
 				uint32_t len_bytes,
-				uint8_t dst_periph_hs_id,
+				uint8_t src_periph_hs_id,
 				uint8_t transfer_width_bytes);
 int dw_dma_prep_h2d_ex(int ch, uintptr_t src_addr,
 			uintptr_t dst_periph_addr,
 			uint32_t len_bytes,
-			uint8_t dst_periph_hs_id,
+			uint8_t src_periph_hs_id,
 			uint8_t transfer_width_bytes);
+int dw_dma_abort(int ch);
 int dw_dma_prep_h2d(int ch, uintptr_t src_addr,
 		     uintptr_t dst_periph_addr,
 		     uint32_t len);
