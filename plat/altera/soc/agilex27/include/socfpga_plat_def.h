@@ -190,6 +190,10 @@
 #define GIC_BASE						(0x07000000)
 #define GIC_SIZE						(0x00200000)
 
+//16MB DSU Core PPU
+#define CORE_PPU_BASE						(0x08000000)
+#define CORE_PPU_SIZE						(0x01000000)
+
 #define BL2_BASE						(0x00000000)
 #define BL2_LIMIT						(0x0007E000)
 
@@ -225,9 +229,9 @@
 /*******************************************************************************
  * Power Manager related constants
  ******************************************************************************/
-#define PWRMGR_MPU_PCHCTLR					AGX72_PWRMGR(MPU_PCHCTLR)
-#define PWRMGR_CPU_POWER_STATE_MASK			AGX72_PWRMGR_CPU_POWER_STATE_MASK
-#define PWRMGR_MPU_TRIGGER_PCH_CPU			AGX72_PWRMGR_MPU_TRIGGER_PCH_CPU
+#define PWRMGR_MPU_PCHCTLR					AGX27_PWRMGR(MPU_PCHCTLR)
+#define PWRMGR_CPU_POWER_STATE_MASK			AGX27_PWRMGR_CPU_POWER_STATE_MASK
+#define PWRMGR_MPU_TRIGGER_PCH_CPU			AGX27_PWRMGR_MPU_TRIGGER_PCH_CPU
 
 /*******************************************************************************
  * sysmgr.boot_scratch_cold3 bits[5:2] are used to indicate L2 reset

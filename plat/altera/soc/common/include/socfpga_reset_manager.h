@@ -235,7 +235,11 @@ int socfpga_cpurstrelease(unsigned int cpu_id);
 int socfpga_cpu_reset_base(unsigned int cpu_id);
 
 void bl31_plat_set_secondary_cpu_entrypoint(unsigned int cpu_id);
+#if PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX27
+void __dead2 bl31_plat_set_secondary_cpu_off(void);
+#else
 void bl31_plat_set_secondary_cpu_off(void);
+#endif
 void bl31_plat_reset_secondary_cpu(unsigned int cpu_id);
 void bl31_enable_a720_cluster_clocks(void);
 

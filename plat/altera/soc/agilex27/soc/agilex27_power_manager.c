@@ -23,18 +23,18 @@ static int wait_verify_fsm(uint16_t timeout, uint32_t peripheral_handoff)
 
 	/* Wait FSM ready */
 	do {
-		data = mmio_read_32(AGX72_PWRMGR(PSS_PGSTAT));
+		data = mmio_read_32(AGX27_PWRMGR(PSS_PGSTAT));
 		count++;
 		if (count >= 1000) {
 			return -ETIMEDOUT;
 		}
 
-	} while (AGX72_PWRMGR_PSS_STAT_BUSY(data) == AGX72_PWRMGR_PSS_STAT_BUSY_E_BUSY);
+	} while (AGX27_PWRMGR_PSS_STAT_BUSY(data) == AGX27_PWRMGR_PSS_STAT_BUSY_E_BUSY);
 
 	/* Verify PSS SRAM power gated */
-	pgstat = mmio_read_32(AGX72_PWRMGR(PSS_PGSTAT));
-	if (pgstat != (AGX72_PWRMGR_PSS_PGEN_OUT(peripheral_handoff))) {
-		return AGX72_PWRMGR_HANDOFF_PERIPHERAL;
+	pgstat = mmio_read_32(AGX27_PWRMGR(PSS_PGSTAT));
+	if (pgstat != (AGX27_PWRMGR_PSS_PGEN_OUT(peripheral_handoff))) {
+		return AGX27_PWRMGR_HANDOFF_PERIPHERAL;
 	}
 
 	return 0;
@@ -49,15 +49,15 @@ static int pss_sram_power_off(handoff *hoff_ptr)
 	peripheral_handoff = hoff_ptr->peripheral_pwr_gate_array;
 
 	/* Enable firewall for PSS SRAM */
-	mmio_write_32(AGX72_PWRMGR(PSS_FWENCTL),
-		      AGX72_PWRMGR_PSS_FWEN(peripheral_handoff));
+	mmio_write_32(AGX27_PWRMGR(PSS_FWENCTL),
+		      AGX27_PWRMGR_PSS_FWEN(peripheral_handoff));
 
 	/* Wait */
 	udelay(1);
 
 	/* Power gating PSS SRAM */
-	mmio_write_32(AGX72_PWRMGR(PSS_PGENCTL),
-		      AGX72_PWRMGR_PSS_PGEN(peripheral_handoff));
+	mmio_write_32(AGX27_PWRMGR(PSS_PGENCTL),
+		      AGX27_PWRMGR_PSS_PGEN(peripheral_handoff));
 
 	ret = wait_verify_fsm(1000, peripheral_handoff);
 

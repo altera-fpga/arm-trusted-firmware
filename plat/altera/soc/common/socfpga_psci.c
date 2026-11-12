@@ -34,7 +34,6 @@
 
 #if PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX3 || PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX27
 void socfpga_wakeup_secondary_cpu(unsigned int cpu_id);
-extern void plat_secondary_cold_boot_setup(void);
 #endif
 
 #if PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX27
@@ -45,17 +44,11 @@ static void __dead2 socfpga_pwr_domain_pwr_down(const psci_power_state_t *target
 	(void)target_state;
 
 	/*
-	 * Redirect the core to the SMP holding pen (mimicking the cold boot path)
-	 * instead of the default PSCI WFI loop.
-	 * This is required because the platform-specific warm reset sequence,
-	 * necessary for secondary CPU hotplug, cannot be triggered from the generic WFI state.
+	 * Request core PPU OFF and wait in WFI. The next CPU_ON cycles the
+	 * core PPU OFF to ON, so the core restarts from its reset base and
+	 * does not return through the SMP holding pen.
 	 */
 	bl31_plat_set_secondary_cpu_off();
-	mmio_write_64(PLAT_SEC_ENTRY, 0);
-	dsb();
-	plat_secondary_cold_boot_setup();
-
-	panic();
 }
 #endif
 
@@ -95,14 +88,14 @@ static void socfpga_pwr_pre_on(unsigned int cpu_id)
 static void socfpga_pwr_release_core(unsigned int cpu_id)
 {
 #if (PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX3) || (PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX27)
+#if (PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX3)
 	unsigned int pch_cpu = mmio_read_32(PWRMGR_MPU_PCHCTLR) &
 			       PWRMGR_CPU_POWER_STATE_MASK;
 
 	if (PWRMGR_MPU_TRIGGER_PCH_CPU(1 << cpu_id) & pch_cpu) {
 		bl31_plat_reset_secondary_cpu(cpu_id);
 	}
-
-#if (PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX27)
+#else
 	if (cpu_id >= 2U) {
 		bl31_enable_a720_cluster_clocks();
 	}

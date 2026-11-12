@@ -171,7 +171,7 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
 
 }
 
-static const interrupt_prop_t AGX72_interrupt_props[] = {
+static const interrupt_prop_t AGX27_interrupt_props[] = {
 	PLAT_INTEL_SOCFPGA_G1S_IRQ_PROPS(INTR_GROUP1S),
 	PLAT_INTEL_SOCFPGA_G0_IRQ_PROPS(INTR_GROUP0)
 };
@@ -179,8 +179,8 @@ static const interrupt_prop_t AGX72_interrupt_props[] = {
 gicv3_driver_data_t plat_gicv3_gic_data = {
 	.gicd_base = PLAT_INTEL_SOCFPGA_GICD_BASE,
 	.gicr_base = PLAT_INTEL_SOCFPGA_GICR_BASE,
-	.interrupt_props = AGX72_interrupt_props,
-	.interrupt_props_num = ARRAY_SIZE(AGX72_interrupt_props),
+	.interrupt_props = AGX27_interrupt_props,
+	.interrupt_props_num = ARRAY_SIZE(AGX27_interrupt_props),
 	.rdistif_num = PLATFORM_CORE_COUNT,
 	.rdistif_base_addrs = rdistif_base_addrs,
 };
@@ -231,6 +231,7 @@ const mmap_region_t plat_agilex_mmap[] = {
 	MAP_REGION_FLAT(CCU_BASE, CCU_SIZE, MT_DEVICE | MT_RW | MT_SECURE),
 	MAP_REGION_FLAT(MEM64_BASE, MEM64_SIZE, MT_DEVICE | MT_RW | MT_NS),
 	MAP_REGION_FLAT(GIC_BASE, GIC_SIZE, MT_DEVICE | MT_RW | MT_SECURE),
+	MAP_REGION_FLAT(CORE_PPU_BASE, CORE_PPU_SIZE, MT_DEVICE | MT_RW | MT_SECURE),
 	{0}
 };
 
@@ -244,9 +245,9 @@ void bl31_plat_arch_setup(void)
 	uint32_t cpuid = 0x00;
 
 	cpuid = MPIDR_AFFLVL1_VAL(read_mpidr());
-	boot_core = (mmio_read_32(AGX72_SECMGR_MPU_BOOTCONFIG) &
-		     AGX72_SECMGR_BOOTCONFIG_CORE_MASK) >>
-		     AGX72_SECMGR_BOOTCONFIG_CORE_SHIFT;
+	boot_core = (mmio_read_32(AGX27_SECMGR_MPU_BOOTCONFIG) &
+		     AGX27_SECMGR_BOOTCONFIG_CORE_MASK) >>
+		     AGX27_SECMGR_BOOTCONFIG_CORE_SHIFT;
 	NOTICE("SOCFPGA: Boot Core = %x\n", boot_core);
 	NOTICE("SOCFPGA: CPU ID = %x\n", cpuid);
 	INFO("SOCFPGA: Invalidate Data cache\n");
@@ -319,114 +320,78 @@ static void bl31_write_cpu_reset_entry(uintptr_t resetbase_low, uint64_t entry)
 /* SMP: Secondary cores BL31 setup reset vector */
 void bl31_plat_set_secondary_cpu_entrypoint(unsigned int cpu_id)
 {
-	unsigned int pch_cpu = 0x00;
 	uint64_t entry = (uint64_t)(uintptr_t)plat_secondary_cpus_bl31_entry;
+	uint32_t resetbase_addr = 0;
+	uint32_t ret = 0;
+
+	switch (cpu_id) {
+	case 0:
+		resetbase_addr = RSTMGR_CPUxRESETBASELOW_CPU0;
+		break;
+	case 1:
+		resetbase_addr = RSTMGR_CPUxRESETBASELOW_CPU1;
+		break;
+	case 2:
+		resetbase_addr = RSTMGR_CPUxRESETBASELOW_CPU2;
+		break;
+	case 3:
+		resetbase_addr = RSTMGR_CPUxRESETBASELOW_CPU3;
+		break;
+	default:
+		ERROR("BL31: %s: Invalid CPU ID\n", __func__);
+		return;
+	}
 
 	/* Set bit for SMP secondary cores boot */
 	mmio_clrsetbits_32(L2_RESET_DONE_REG, BS_REG_MAGIC_KEYS_MASK,
 			   SMP_SEC_CORE_BOOT_REQ);
 
-	pch_cpu = 1U << cpu_id;
+	/* Update reset vector of the target core */
+	bl31_write_cpu_reset_entry(resetbase_addr, entry);
+	dsbsy();
 
-	/*
-	 * Program the BL31 secondary entrypoint for ALL four cores
-	 * unconditionally. Any of cpu0..cpu3 may be the primary (selected via
-	 * SECMGR_MPU_BOOTCONFIG bits[11:10]); writing the boot core's own
-	 * RESETBASE is harmless because RESETBASE only takes effect on the
-	 * next reset of that core. The earlier boot_core==0 special case
-	 * dropped CPU2's RESETBASE for boot_core in {1,3}, leaving CPU2
-	 * stranded when it was later released by PSCI.
-	 */
-	bl31_write_cpu_reset_entry(RSTMGR_CPUxRESETBASELOW_CPU0, entry);
-	bl31_write_cpu_reset_entry(RSTMGR_CPUxRESETBASELOW_CPU1, entry);
-	bl31_write_cpu_reset_entry(RSTMGR_CPUxRESETBASELOW_CPU2, entry);
-	bl31_write_cpu_reset_entry(RSTMGR_CPUxRESETBASELOW_CPU3, entry);
-
-	/* PCH trigger bits live at [4:1]; shift CPU mask by one */
-	mmio_setbits_32(AGX72_PWRMGR(MPU_PCHCTLR), pch_cpu << 1);
-
-	/* Agilex3: write release mask (same addr as CPURSTRELEASE) */
-	mmio_write_32(RSTMGR_CPUSTRELEASE_CPUx, pch_cpu);
-}
-
-void bl31_plat_reset_secondary_cpu(unsigned int cpu_id)
-{
-	uint32_t mask = 0x1;
-	uint32_t value = 0;
-	uint32_t pwrctlr_addr = 0;
-	uint32_t pwrstat_addr = 0;
-	uint32_t ret = 0;
-
-	mask <<= cpu_id;
-
-	switch (cpu_id) {
-	case 0:
-		pwrctlr_addr = AGX72_PWRMGR(CPU_PWRCTLR0);
-		pwrstat_addr = AGX72_PWRMGR(CPU_PWRSTAT0);
-		break;
-	case 1:
-		pwrctlr_addr = AGX72_PWRMGR(CPU_PWRCTLR1);
-		pwrstat_addr = AGX72_PWRMGR(CPU_PWRSTAT1);
-		break;
-	case 2:
-		pwrctlr_addr = AGX72_PWRMGR(CPU_PWRCTLR2);
-		pwrstat_addr = AGX72_PWRMGR(CPU_PWRSTAT2);
-		break;
-	case 3:
-		pwrctlr_addr = AGX72_PWRMGR(CPU_PWRCTLR3);
-		pwrstat_addr = AGX72_PWRMGR(CPU_PWRSTAT3);
-		break;
-	default:
-		ERROR("BL31: %s: Invalid CPU ID\n", __func__);
-		break;
-	}
-
-	/* PSTATE = 0, RUN_PCH = 1 */
-	mmio_write_32(pwrctlr_addr, AGX72_PWRMGR_CPU_RUN_PCH(1));
+	/* Core PPU OFF first, the OFF to ON edge makes the core fetch RVBAR */
+	mmio_write_32(AGX27_CORE_PPU(cpu_id, PWPR),
+		      AGX27_CORE_PPU_PWR_POLICY(AGX27_CORE_PPU_STATE_OFF));
 
 	/* Poll for CPU OFF */
-	SOCFPGA_POLL(!((AGX72_PWRMGR_CPU_RUN_PCH(mmio_read_32(pwrstat_addr)) == 0) ||
-		       (AGX72_PWRMGR_CPU_SINGLE_FSM_STATE(mmio_read_32(pwrstat_addr)) != 0)),
-		     AGX72_PWRMGR_CPU_POLL_COUNT,
-		     AGX72_PWRMGR_CPU_DELAY_10_US, udelay, ret);
+	SOCFPGA_POLL((AGX27_CORE_PPU_PWR_STATUS(mmio_read_32(AGX27_CORE_PPU(cpu_id, PWSR))) ==
+		      AGX27_CORE_PPU_STATE_OFF),
+		     AGX27_CORE_PPU_POLL_COUNT,
+		     AGX27_CORE_PPU_DELAY_10_US, udelay, ret);
 
 	if (ret) {
 		ERROR("BL31: %s: Timeout when polling for CPU OFF\n", __func__);
 	}
 
-	/* Performs the warm reset CPUx */
-	value = mmio_read_32(SOCFPGA_SYSMGR(BOOT_SCRATCH_WARM_9));
-	mmio_write_32(SOCFPGA_SYSMGR(BOOT_SCRATCH_WARM_9), value | mask);
-	udelay(1);
-	mmio_write_32(SOCFPGA_SYSMGR(BOOT_SCRATCH_WARM_9), value & ~mask);
-	udelay(1);
-
 	/* Power up sequence */
-	mmio_write_32(pwrctlr_addr, AGX72_PWRMGR_CPU_PROG_CPU_ON_STATE |
-		      AGX72_PWRMGR_CPU_RUN_PCH(1));
+	mmio_write_32(AGX27_CORE_PPU(cpu_id, PWPR),
+		      AGX27_CORE_PPU_PWR_POLICY(AGX27_CORE_PPU_STATE_ON));
 
 	/* Poll for CPU ON */
-	SOCFPGA_POLL(!((AGX72_PWRMGR_CPU_RUN_PCH(mmio_read_32(pwrstat_addr)) == 0) ||
-		       (AGX72_PWRMGR_CPU_SINGLE_FSM_STATE(mmio_read_32(pwrstat_addr)) == 0)),
-		     AGX72_PWRMGR_CPU_POLL_COUNT,
-		     AGX72_PWRMGR_CPU_DELAY_10_US, udelay, ret);
+	SOCFPGA_POLL((AGX27_CORE_PPU_PWR_STATUS(mmio_read_32(AGX27_CORE_PPU(cpu_id, PWSR))) ==
+		      AGX27_CORE_PPU_STATE_ON),
+		     AGX27_CORE_PPU_POLL_COUNT,
+		     AGX27_CORE_PPU_DELAY_10_US, udelay, ret);
 
-	if (ret)
+	if (ret) {
 		ERROR("BL31: %s: Timeout when polling for CPU ON\n", __func__);
+	}
 }
 
-void bl31_plat_set_secondary_cpu_off(void)
+void __dead2 bl31_plat_set_secondary_cpu_off(void)
 {
-	unsigned int pch_cpu = 0x00;
-	unsigned int pch_cpu_off = 0x00;
 	unsigned int cpu_id = plat_my_core_pos();
 
-	pch_cpu_off = 1 << cpu_id;
+	/* Core PPU OFF, takes effect once this core is in WFI */
+	mmio_write_32(AGX27_CORE_PPU(cpu_id, PWPR),
+		      AGX27_CORE_PPU_PWR_POLICY(AGX27_CORE_PPU_STATE_OFF));
+	dsbsy();
 
-	pch_cpu = mmio_read_32(AGX72_PWRMGR(MPU_PCHCTLR));
-	pch_cpu = pch_cpu & ~(pch_cpu_off << 1);
-
-	mmio_write_32(AGX72_PWRMGR(MPU_PCHCTLR), pch_cpu);
+	/* Wait to be powered off, the next CPU_ON resets this core */
+	while (1) {
+		wfi();
+	}
 }
 
 void setup_clusterectlr_el1(void)
