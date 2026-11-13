@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2019-2021, ARM Limited and Contributors. All rights reserved.
  * Copyright (c) 2019-2023, Intel Corporation. All rights reserved.
- * Copyright (c) 2024-2025, Altera Corporation. All rights reserved.
+ * Copyright (c) 2024-2026, Altera Corporation. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -20,6 +20,7 @@
 #include <lib/xlat_tables/xlat_tables_v2.h>
 #include <string.h>
 
+#include "agilex27_ccu.h"
 #include "agilex27_clock_manager.h"
 #include "agilex27_ddr.h"
 #include "agilex27_memory_controller.h"
@@ -134,7 +135,13 @@ void bl2_early_platform_setup2(u_register_t x0 __unused,
 	}
 
 	/* Configure power manager PSS SRAM power gate */
-	//fixme config_pwrmgr_handoff(&reverse_handoff_ptr);
+	//FIXME config_pwrmgr_handoff(&reverse_handoff_ptr);
+
+	/*
+	 * Program CCU address windows before the first SDM mailbox access.
+	 * On current Simics KM models the mailbox path is via CCU GPR4.
+	 */
+	agilex27_ccu_init();
 
 	/* Initialize the mailbox to enable communication between HPS and SDM */
 	int status;

@@ -81,6 +81,7 @@ BL2_SOURCES		+=	\
 		drivers/synopsys/emmc/dw_mmc.c				\
 		lib/cpus/aarch64/cortex_a520.S				\
 		lib/cpus/aarch64/cortex_a720.S				\
+		plat/altera/soc/agilex27/soc/agilex27_ccu.c		\
 		plat/altera/soc/agilex27/soc/agilex27_clock_manager.c	\
 		plat/altera/soc/agilex27/soc/agilex27_memory_controller.c	\
 		plat/altera/soc/agilex27/soc/agilex27_mmc.c		\
