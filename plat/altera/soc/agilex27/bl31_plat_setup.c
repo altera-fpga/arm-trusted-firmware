@@ -317,6 +317,33 @@ static void bl31_write_cpu_reset_entry(uintptr_t resetbase_low, uint64_t entry)
 	mmio_write_32(resetbase_low + 4U, (uint32_t)(entry >> 32));
 }
 
+/*
+ * Core PPU OFF->ON is ignored while the parent cluster PPU is OFF.
+ * Simics and silicon both need this before a secondary CPU_ON.
+ */
+static void bl31_plat_cluster_ppu_on(void)
+{
+	uint32_t ret = 0;
+	uint32_t status;
+
+	status = AGX27_CLUSTER_PPU_PWR_STATUS(mmio_read_32(AGX27_CLUSTER_PPU_PWSR));
+	if (status == AGX27_CLUSTER_PPU_STATE_ON) {
+		return;
+	}
+
+	mmio_write_32(AGX27_CLUSTER_PPU_PWPR,
+		      AGX27_CLUSTER_PPU_PWR_POLICY(AGX27_CLUSTER_PPU_STATE_ON));
+
+	SOCFPGA_POLL((AGX27_CLUSTER_PPU_PWR_STATUS(mmio_read_32(AGX27_CLUSTER_PPU_PWSR)) ==
+		      AGX27_CLUSTER_PPU_STATE_ON),
+		     AGX27_CLUSTER_PPU_POLL_COUNT,
+		     AGX27_CLUSTER_PPU_DELAY_10_US, udelay, ret);
+
+	if (ret) {
+		ERROR("BL31: %s: Timeout when polling for cluster ON\n", __func__);
+	}
+}
+
 /* SMP: Secondary cores BL31 setup reset vector */
 void bl31_plat_set_secondary_cpu_entrypoint(unsigned int cpu_id)
 {
@@ -341,6 +368,9 @@ void bl31_plat_set_secondary_cpu_entrypoint(unsigned int cpu_id)
 		ERROR("BL31: %s: Invalid CPU ID\n", __func__);
 		return;
 	}
+
+	/* Parent cluster ON, then the core PPU cycle below. */
+	bl31_plat_cluster_ppu_on();
 
 	/* Set bit for SMP secondary cores boot */
 	mmio_clrsetbits_32(L2_RESET_DONE_REG, BS_REG_MAGIC_KEYS_MASK,

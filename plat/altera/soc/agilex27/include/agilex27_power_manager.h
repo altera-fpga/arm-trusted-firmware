@@ -80,6 +80,15 @@
 #define AGX27_PWRMGR_MPU_TRIGGER_PCH_CPU(x)			(((x) & 0xf) << 1)
 #define AGX27_PWRMGR_MPU_STATUS_PCH_CPU(x)			(((x) & 0xf) << 1)
 
+/* DSU cluster PPU. PWPR is 0x08030000 inside the core-PPU window. */
+#define AGX27_CLUSTER_PPU_PWPR					0x08030000
+#define AGX27_CLUSTER_PPU_PWSR					0x08030008
+#define AGX27_CLUSTER_PPU_STATE_ON				0x8
+#define AGX27_CLUSTER_PPU_POLL_COUNT				1000
+#define AGX27_CLUSTER_PPU_DELAY_10_US				10
+#define AGX27_CLUSTER_PPU_PWR_POLICY(x)				((x) & 0xf)
+#define AGX27_CLUSTER_PPU_PWR_STATUS(x)				((x) & 0xf)
+
 /* DSU Core PPU */
 #define AGX27_CORE_PPU_BASE					0x8080000
 #define AGX27_CORE_PPU_OFFSET					0x100000
