@@ -13,13 +13,9 @@
 #include <stdbool.h>
 #include <lib/utils_def.h>
 
-/* Platform-specific settings */
+/* SDM Config DMA controller */
 #ifndef DMAC_BASE
-#if PLATFORM_MODEL == PLAT_SOCFPGA_AGILEX27
-#define DMAC_BASE					0x90B2000U
-#else
 #define DMAC_BASE					0x18200000U
-#endif
 #endif
 
 #define MAX_CHANNELS					1
