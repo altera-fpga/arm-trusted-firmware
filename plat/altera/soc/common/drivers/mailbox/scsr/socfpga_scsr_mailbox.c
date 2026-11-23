@@ -848,49 +848,46 @@ static void scsr_mailbox_response_parser(void)
 			read_max_len = MBOX_SVC_MAX_RESP_DATA_SIZE;
 		}
 
-		rin = mmio_read_32(MBOX_OFFSET + MBOX_RIN);
 		rout = mmio_read_32(MBOX_OFFSET + MBOX_ROUT);
 
-		while ((read_len < mbox_resp_len) && (rin != rout) && (read_len < read_max_len)) {
+		/*
+		 * Drain every word of the response so the FIFO stays framed.
+		 * Words beyond the destination buffer are read and dropped.
+		 */
+		while (read_len < mbox_resp_len) {
+			uint32_t resp_data;
+
+			/* 16-word FIFO: ring the SDM and wait while it is empty. */
 			timeout = 10000U;
-
-			/* Copy the response data to the buffer */
-			read_buff[read_len++] = mmio_read_32(MBOX_ENTRY_TO_ADDR(RESP, (rout)++));
-
-			VERBOSE("MBOX: 0x%x\n", read_buff[read_len - 1]);
-
-			/* Update the read out buffer index */
-			rout %= MBOX_RESP_BUFFER_SIZE;
-			mmio_write_32(MBOX_OFFSET + MBOX_ROUT, rout);
-
-			/*
-			 * The response buffer is of 16 words size, this loop checks
-			 * if the response buffer is empty and if empty trigger an
-			 * interrupt to SDM and wait for the response buffer to fill
-			 */
-			do {
-				if (read_len == mbox_resp_len)
-					break;
-
+			rin = mmio_read_32(MBOX_OFFSET + MBOX_RIN);
+			while ((rin == rout) && (timeout != 0U)) {
+				mmio_write_32(MBOX_OFFSET + MBOX_DOORBELL_TO_SDM, 1U);
+				udelay(100);
 				rin = mmio_read_32(MBOX_OFFSET + MBOX_RIN);
-				if (rout == rin) {
-					mmio_write_32(MBOX_OFFSET + MBOX_DOORBELL_TO_SDM, 1U);
-					udelay(100);
-				} else {
-					break;
-				}
 				timeout--;
-			} while ((read_len < mbox_resp_len) && (timeout != 0U));
+			}
 
 			if (timeout == 0U) {
 				INFO("MBOX: Timeout waiting for response data\n");
 				mbox_svc.next_resp_state = SRS_SYNC_ERROR;
 				break;
 			}
+
+			resp_data = mmio_read_32(MBOX_ENTRY_TO_ADDR(RESP, (rout)++));
+			rout %= MBOX_RESP_BUFFER_SIZE;
+			mmio_write_32(MBOX_OFFSET + MBOX_ROUT, rout);
+
+			VERBOSE("MBOX: 0x%x\n", resp_data);
+
+			if (read_len < read_max_len) {
+				read_buff[read_len] = resp_data;
+			}
+			read_len++;
 		}
 
 		/* Check if we have received all the arguments */
-		mbox_svc.resp_queue[mbox_svc.curr_di].rcvd_resp_len = read_len;
+		mbox_svc.resp_queue[mbox_svc.curr_di].rcvd_resp_len =
+						MIN(read_len, read_max_len);
 		if (mbox_resp_len == read_len) {
 			uint8_t transaction_id =
 					((mbox_svc.resp_queue[mbox_svc.curr_di].client_id << 4) |
@@ -918,6 +915,14 @@ static void scsr_mailbox_response_parser(void)
 	{
 		mbox_svc.resp_state = SRS_SYNC_ERROR;
 		INFO("MBOX: Error in response handling\n");
+
+		/* Framing is lost: drop the partial response and resync. */
+		if (mbox_svc.curr_di != -1) {
+			scsr_mailbox_free_resp_desc((uint8_t)mbox_svc.curr_di);
+			mbox_svc.curr_di = -1;
+		}
+		scsr_mailbox_clear_response();
+		mbox_svc.next_resp_state = SRS_WAIT_FOR_RESP;
 		break;
 	}
 
